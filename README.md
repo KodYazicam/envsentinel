@@ -177,7 +177,7 @@ Field metadata is validated when the schema loads: `required` and `secret` must 
 ## CLI
 
 ```bash
-envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--json]
+envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json]
 envsentinel scan [dir] [--json]
 envsentinel example [--schema file] [-o .env.example]
 envsentinel types [--schema file] [-o env.d.ts]
@@ -194,6 +194,7 @@ Default env file: `.env`.
 | --- | --- |
 | `--strict` | Unknown keys in the env file are errors, not warnings |
 | `--strict-file` | Do not fill missing schema keys from `process.env` |
+| `--fix` | `check` appends missing keys that have a `default` to the env file (created if absent), then validates. Only key names are reported |
 | `--json` | `check` / `scan` print one machine-readable JSON object instead of the human report |
 
 `--json` never contains **values** — only issue metadata, counts, and leak locations — so piping the report into CI logs or another tool cannot leak secrets:
@@ -217,6 +218,8 @@ Exit codes:
 1. Parse `--env` (default `.env`). Quoted values and `export KEY=` are supported. `#` comments are ignored.
 2. Unless `--strict-file`, for keys **declared in the schema only**, fill gaps from `process.env` (CI-friendly). Extra OS env vars are **not** treated as unknown keys.
 3. Coerce + validate. Unknown keys that appear in the **file** are warnings, or errors with `--strict`.
+
+With `--fix`, missing keys that declare a `default` are appended to the env file before validation (the file is created when needed). Existing lines and keys are preserved, values are escaped, and only key names are printed. `--json` adds a `fixed` array of those names.
 
 `scan` walks `.env*`, `.ts`, `.js`, `.json`, `.yml`, `.py`, `.md`. It skips `node_modules`, `.git`, `dist`, `build`, `coverage`, `.venv`, `vendor`, `.env.example`, `.env.sample`, `.env.template`, and lockfiles so documented placeholders do not fail CI.
 
