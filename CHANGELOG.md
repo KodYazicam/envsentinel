@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added in-memory MCP protocol tests that exercise every registered tool and
   error path, and raised the coverage gates to 85% statements / 80% branches /
   85% functions / 85% lines.
+- CI runs with read-only repository permissions, cancels superseded runs, and
+  checks the publishable tarball with `npm pack --dry-run`.
 - `parseSchema` now validates field metadata (`required`, `secret`, `default`,
   `values`, `description`) and rejects defaults that do not coerce for their
   type. `values` is only accepted on enum fields, and duplicate enum values are
@@ -44,6 +46,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `missing value for <flag>` instead of silently using the default.
 - `envsentinel <command> --help` prints help instead of running the command.
 - Secret scan metadata now recognises `export KEY=value` and reports `KEY`.
+- The release workflow skips GitHub Release creation when the release already
+  exists, matching the existing npm publish fallback.
 
 ### Security
 
