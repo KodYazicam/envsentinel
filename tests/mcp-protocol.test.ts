@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { InMemoryTransport, LATEST_PROTOCOL_VERSION, Server } from "@modelcontextprotocol/server";
 import { describe, expect, it } from "vitest";
 import { createMcpServer } from "../src/mcp.js";
+import { FAKE_OPENAI_KEY } from "./fixtures.js";
 
 const TOOL_NAMES = ["diff_env", "generate_example", "generate_types", "scan_secrets", "validate_env"];
 
@@ -25,7 +26,7 @@ function fixture(): string {
   );
   writeFileSync(join(root, ".env"), "PORT=4000\nDATABASE_URL=https://db.local\n");
   writeFileSync(join(root, ".env.example"), "PORT=0\nDATABASE_URL=postgres://user:pass@localhost:5432/app\n");
-  writeFileSync(join(root, "leak.env"), "TOKEN=sk-abcdefghijklmnopqrstuvwxyz123456\n");
+  writeFileSync(join(root, "leak.env"), `TOKEN=${FAKE_OPENAI_KEY}\n`);
   return root;
 }
 
@@ -107,7 +108,7 @@ describe("envsentinel MCP server over stdio protocol", () => {
     const { request, close } = await connect();
     try {
       const text = await request("scan_secrets", {
-        text: "TOKEN=sk-abcdefghijklmnopqrstuvwxyz123456\n",
+        text: `TOKEN=${FAKE_OPENAI_KEY}\n`,
       });
       expect(text.structuredContent.leaks[0].file).toBe("<text>");
       expect(JSON.stringify(text)).not.toContain("sk-abcdefghijklmnopqrstuvwxyz");

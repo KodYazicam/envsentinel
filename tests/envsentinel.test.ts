@@ -9,6 +9,7 @@ import { validateEnv, typesFromSchema, exampleFromSchema, parseSchema, type EnvS
 import { scanText, diffExample } from "../src/scan.js";
 import { run } from "../src/cli.js";
 import { invokedDirectly } from "../src/main.js";
+import { FAKE_OPENAI_KEY } from "./fixtures.js";
 
 const schema: EnvSchema = {
   name: "demo",
@@ -131,7 +132,7 @@ describe("scan + diff", () => {
   });
 
   it("detects openai keys", () => {
-    const leaks = scanText(".env", 'OPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwxyz123456\n');
+    const leaks = scanText(".env", `OPENAI_API_KEY=${FAKE_OPENAI_KEY}\n`);
     expect(leaks[0]?.kind).toBe("openai-key");
   });
 
@@ -148,7 +149,7 @@ describe("scan + diff", () => {
   });
 
   it("skips example env files", () => {
-    const leaks = scanText(".env.example", 'OPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwxyz123456\n');
+    const leaks = scanText(".env.example", `OPENAI_API_KEY=${FAKE_OPENAI_KEY}\n`);
     expect(leaks).toEqual([]);
   });
 
@@ -246,7 +247,7 @@ describe("cli", () => {
     expect(run(["check"], dir)).toBe(0);
     expect(run(["diff"], dir)).toBe(0);
     expect(readFileSync(join(dir, "env.d.ts"), "utf8")).toContain("export interface Env");
-    writeFileSync(join(dir, "leak.env"), "TOKEN=sk-abcdefghijklmnopqrstuvwxyz123456\n");
+    writeFileSync(join(dir, "leak.env"), `TOKEN=${FAKE_OPENAI_KEY}\n`);
     expect(run(["scan"], dir)).toBe(1);
   });
 
@@ -293,7 +294,7 @@ describe("cli", () => {
     );
     writeFileSync(
       join(dir, "leak.env"),
-      "TOKEN=sk-abcdefghijklmnopqrstuvwxyz123456\n",
+      `TOKEN=${FAKE_OPENAI_KEY}\n`,
     );
 
     const logs: string[] = [];
