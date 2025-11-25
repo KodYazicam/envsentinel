@@ -124,6 +124,15 @@ describe("cli argument parsing", () => {
     expect(result.err.join("\n")).toContain("missing value for --schema");
   });
 
+  it("does not consume the next flag as a value", () => {
+    const dir = project({ fields: {} });
+
+    const result = capture(() => run(["check", "--schema", "--strict"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("missing value for --schema");
+    expect(result.err.join("\n")).not.toContain("looked for --strict");
+  });
+
   it("prints help for a subcommand", () => {
     const result = capture(() => run(["check", "--help"]));
     expect(result.code).toBe(0);
@@ -176,6 +185,32 @@ describe("cli command surface", () => {
     const result = capture(() => run(["scan"], dir));
     expect(result.code).toBe(0);
     expect(result.out.join("\n")).toContain("no secrets found");
+  });
+
+  it("keeps stderr quiet when scan prints JSON", () => {
+    const dir = project({ fields: {} });
+    writeFileSync(join(dir, "leak.env"), `TOKEN=${FAKE_OPENAI_KEY}\n`);
+    const result = capture(() => run(["scan", "--json"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err).toEqual([]);
+    const report = JSON.parse(result.out.join("\n"));
+    expect(report.ok).toBe(false);
+    expect(report.leaks).toHaveLength(1);
+  });
+
+  it("reports a missing scan target", () => {
+    const dir = project({ fields: {} });
+    const result = capture(() => run(["scan", "does-not-exist"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("scan target not found: does-not-exist");
+  });
+
+  it("reports an unreadable env file path", () => {
+    const dir = project({ fields: {} });
+    mkdirSync(join(dir, ".env"));
+    const result = capture(() => run(["check"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain(".env: cannot read env file");
   });
 
   it("fills missing schema keys from process.env", () => {

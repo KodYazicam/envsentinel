@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { parseEnv } from "./parse.js";
 import { loadEnvFile, loadSchema, walkScanFiles } from "./project.js";
@@ -133,6 +133,10 @@ export function scanSecrets(input: ScanSecretsInput = {}): ScanSecretsOutput {
   }
 
   const root = resolve(input.root ?? process.cwd());
+  // walkScanFiles() deliberately tolerates unreadable subdirectories, but a
+  // missing root must not look like a clean scan.
+  if (!existsSync(root)) throw new Error(`scan root not found: ${root}`);
+  if (!statSync(root).isDirectory()) throw new Error(`scan root is not a directory: ${root}`);
   const files = walkScanFiles(root);
   const leaks: Leak[] = [];
   let scannedFiles = 0;

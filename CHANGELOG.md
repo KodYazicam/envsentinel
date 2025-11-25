@@ -44,6 +44,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `scan --json` no longer writes the human `secret file:line kind` lines to
+  stderr; it prints exactly one JSON object.
+- A missing scan target reports `scan target not found: <path>` instead of a
+  raw `ENOENT` stack, and an unreadable `--env` path reports
+  `<file>: cannot read env file (...)` instead of `EISDIR`.
+- A flag followed by another flag (`--schema --strict`) reports
+  `missing value for --schema` instead of using `--strict` as the value.
+- The MCP `scan_secrets` tool errors when `root` is missing or not a directory
+  instead of returning a clean scan with zero files.
+- Path-based `sqlite:` URLs (`sqlite:./app.db`, `sqlite::memory:`) validate;
+  hostless network URLs are still rejected.
+- Single-quoted `.env` values are literal (no backslash unescaping), and
+  `KEY= # comment` parses as an empty value while `KEY=#value` keeps the hash.
+- The MCP help example uses the published package name
+  `@kodyazicam/envsentinel`.
 - `example` escapes schema-provided names, descriptions, defaults, and enum
   values. Newlines can no longer inject an extra assignment into the generated
   `.env.example`.
