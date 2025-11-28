@@ -1,0 +1,182 @@
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { run } from "../src/cli.js";
+import { loadSchema } from "../src/project.js";
+import { exampleFromSchema, parseSchema, typesFromSchema, validateEnv } from "../src/schema.js";
+
+const draft = "https://json-schema.org/draft/2020-12/schema";
+
+const full = {
+  $schema: draft,
+  title: "api",
+  type: "object",
+  required: ["DATABASE_URL"],
+  properties: {
+    PORT: { type: "integer", default: 3000, description: "HTTP port" },
+    DATABASE_URL: { type: "string", format: "uri" },
+    NODE_ENV: { type: "string", enum: ["development", "test", "production"] },
+    DEBUG: { type: "boolean", default: false },
+    EMAIL: { type: "string", format: "email" },
+    CONFIG: { type: "object", default: { retries: 2 } },
+    TAGS: { type: "array" },
+    TOKEN: { type: "string", writeOnly: true },
+    OPTIONAL: { type: "string" },
+  },
+};
+
+describe("standard JSON Schema import", () => {
+  it("maps types, formats, required, defaults, and metadata", () => {
+    const schema = parseSchema(full);
+
+    expect(schema.name).toBe("api");
+    expect(schema.fields.PORT).toMatchObject({
+      type: "number",
+      required: false,
+      default: "3000",
+      description: "HTTP port",
+    });
+    expect(schema.fields.DATABASE_URL).toMatchObject({ type: "url", required: true });
+    expect(schema.fields.NODE_ENV).toMatchObject({
+      type: "enum",
+      values: ["development", "test", "production"],
+    });
+    expect(schema.fields.DEBUG).toMatchObject({ type: "boolean", default: "false" });
+    expect(schema.fields.EMAIL.type).toBe("email");
+    expect(schema.fields.CONFIG).toMatchObject({ type: "json", default: '{"retries":2}' });
+    expect(schema.fields.TAGS.type).toBe("json");
+    expect(schema.fields.TOKEN.secret).toBe(true);
+    expect(schema.fields.OPTIONAL.required).toBe(false);
+  });
+
+  it("validates imported schemas with the normal engine", () => {
+    const schema = parseSchema(full);
+    expect(validateEnv({ DATABASE_URL: "postgres://user:pass@localhost:5432/app" }, schema).ok).toBe(true);
+    expect(validateEnv({}, schema).ok).toBe(false);
+  });
+
+  it("keeps the generated example and types working", () => {
+    const schema = parseSchema(full);
+    const example = exampleFromSchema(schema);
+    expect(example).toContain("PORT=3000");
+    expect(example).toContain("DATABASE_URL=");
+    const types = typesFromSchema(schema);
+    expect(types).toContain("PORT: number");
+    expect(types).toContain('NODE_ENV?: "development" | "test" | "production"');
+    expect(types).toContain("CONFIG: unknown");
+  });
+
+  it("detects JSON Schema without $schema when properties are present", () => {
+    const schema = parseSchema({ type: "object", properties: { A: { type: "string" } } });
+    expect(schema.fields.A.type).toBe("string");
+  });
+
+  it("leaves native envsentinel schemas alone when fields is present", () => {
+    const schema = parseSchema({
+      fields: { A: { type: "number" } },
+      properties: { B: { type: "string" } },
+    });
+    expect(schema.fields.A.type).toBe("number");
+    expect(schema.fields.B).toBeUndefined();
+  });
+
+  it("supports nullable type arrays, const, and x-envsentinel metadata", () => {
+    const schema = parseSchema({
+      type: "object",
+      properties: {
+        A: { type: ["string", "null"] },
+        MODE: { const: "prod" },
+        KEY: { type: "string", "x-envsentinel": { secret: true } },
+      },
+    });
+    expect(schema.fields.A.type).toBe("string");
+    expect(schema.fields.MODE).toMatchObject({ type: "enum", values: ["prod"] });
+    expect(schema.fields.KEY.secret).toBe(true);
+  });
+
+  it("imports through loadSchema from a schema file", () => {
+    const dir = mkdtempSync(join(tmpdir(), "envsentinel-json-schema-"));
+    writeFileSync(join(dir, "env.schema.json"), JSON.stringify(full));
+    expect(loadSchema(dir).schema.fields.DATABASE_URL.type).toBe("url");
+  });
+
+  it("runs the CLI end to end with an imported schema", () => {
+    const dir = mkdtempSync(join(tmpdir(), "envsentinel-json-schema-cli-"));
+    writeFileSync(join(dir, "env.schema.json"), JSON.stringify(full));
+    writeFileSync(join(dir, ".env"), "DATABASE_URL=https://db.local\nPORT=4000\n");
+
+    const log = console.log;
+    console.log = () => {};
+    try {
+      expect(run(["check"], dir)).toBe(0);
+      expect(run(["example", "-o", ".env.example"], dir)).toBe(0);
+      expect(run(["types", "-o", "env.d.ts"], dir)).toBe(0);
+    } finally {
+      console.log = log;
+    }
+    expect(readFileSync(join(dir, ".env.example"), "utf8")).toContain("DATABASE_URL=");
+    expect(readFileSync(join(dir, "env.d.ts"), "utf8")).toContain("export interface Env");
+  });
+
+  it("ignores validation keywords that envsentinel cannot enforce", () => {
+    const schema = parseSchema({
+      type: "object",
+      properties: { A: { type: "string", pattern: "^x+$", minLength: 2, maxLength: 8 } },
+    });
+    expect(schema.fields.A.type).toBe("string");
+  });
+
+  const invalid: Array<[string, unknown, RegExp]> = [
+    [
+      "$ref",
+      { $schema: draft, type: "object", properties: { A: { $ref: "#/$defs/A" } } },
+      /"\$ref" is not supported/,
+    ],
+    [
+      "root composition",
+      { $schema: draft, type: "object", allOf: [{ properties: { A: { type: "string" } } }] },
+      /"allOf" is not supported/,
+    ],
+    ["required without a property", { type: "object", required: ["A"], properties: {} }, /"required" names "A"/],
+    [
+      "multiple non-null types",
+      { type: "object", properties: { A: { type: ["string", "number"] } } },
+      /multiple types are not supported/,
+    ],
+    [
+      "multiple root types",
+      { type: ["object", "string"], properties: {} },
+      /expected "type": "object" at the root/,
+    ],
+    [
+      "empty property type",
+      { type: "object", properties: { A: { type: [] } } },
+      /"type" must include a non-null type/,
+    ],
+    [
+      "object enum value",
+      { type: "object", properties: { A: { enum: [{ a: 1 }] } } },
+      /enum values must be strings, numbers, or booleans/,
+    ],
+    [
+      "unsupported property type",
+      { type: "object", properties: { A: { type: "date" } } },
+      /unsupported type "date"/,
+    ],
+    [
+      "non-object properties",
+      { $schema: draft, type: "object", properties: [] },
+      /"properties" must be an object/,
+    ],
+    [
+      "non-object root",
+      { $schema: draft, type: "string" },
+      /expected "type": "object" at the root/,
+    ],
+  ];
+
+  it.each(invalid)("rejects %s", (_label, raw, message) => {
+    expect(() => parseSchema(raw)).toThrow(message);
+  });
+});
