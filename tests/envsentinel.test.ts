@@ -124,6 +124,31 @@ describe("codegen", () => {
     expect(types).toContain("PORT?: string");
     expect(exampleFromSchema(schema)).toContain("DATABASE_URL=postgres://user:pass@localhost:5432/app");
   });
+
+  it("uses provider-aware url placeholders", () => {
+    const example = exampleFromSchema({
+      fields: {
+        DATABASE_URL: { type: "url" },
+        MYSQL_DATABASE_URL: { type: "url" },
+        REDIS_URL: { type: "url" },
+        SUPABASE_URL: { type: "url" },
+        SENTRY_DSN: { type: "url" },
+        OPENAI_BASE_URL: { type: "url" },
+        GITHUB_API_URL: { type: "url" },
+        STRIPE_API: { type: "url" },
+        PLAIN_URL: { type: "url" },
+      },
+    });
+    expect(example).toContain("DATABASE_URL=postgres://user:pass@localhost:5432/app");
+    expect(example).toContain("MYSQL_DATABASE_URL=mysql://user:pass@localhost:3306/app");
+    expect(example).toContain("REDIS_URL=redis://localhost:6379");
+    expect(example).toContain("SUPABASE_URL=https://project.supabase.co");
+    expect(example).toContain("SENTRY_DSN=https://public-key@o0.ingest.sentry.io/0");
+    expect(example).toContain("OPENAI_BASE_URL=https://api.openai.com/v1");
+    expect(example).toContain("GITHUB_API_URL=https://api.github.com");
+    expect(example).toContain("STRIPE_API=https://api.stripe.com");
+    expect(example).toContain("PLAIN_URL=https://example.com");
+  });
 });
 
 describe("scan + diff", () => {
@@ -195,6 +220,18 @@ describe("secret pattern fixtures", () => {
       value: parts("123456789", ":", "AAEqwertyuiopasdfghjklzxcvbnm_12345"),
     },
     { kind: "npm-token", value: parts("npm_", "Nkqrstuvwxyz0123456789abcdefghijklmn") },
+    { kind: "gitlab-token", value: parts("glpat-", "abcdefghijklmnopqrst") },
+    { kind: "gitlab-runner-token", value: parts("glrt-", "abcdefghijklmnopqrst") },
+    { kind: "huggingface-token", value: parts("hf_", "abcdefghijklmnopqrstuvwxyz0123456789") },
+    { kind: "digitalocean-token", value: parts("dop_v1_", "a".repeat(64)) },
+    { kind: "sendgrid-key", value: parts("SG.", "a".repeat(22), ".", "b".repeat(43)) },
+    { kind: "shopify-token", value: parts("shpat_", "a".repeat(32)) },
+    { kind: "square-token", value: parts("sq0atp-", "a".repeat(22)) },
+    { kind: "linear-token", value: parts("lin_api_", "a".repeat(40)) },
+    {
+      kind: "slack-app-token",
+      value: parts("xapp-", "1-", "A1234567890", "-", "1234567890123", "-", "a".repeat(24)),
+    },
   ];
 
   const negativeFixtures: Array<{ kind: string; value: string }> = [
@@ -214,6 +251,15 @@ describe("secret pattern fixtures", () => {
       value: parts("123456789", ":", "AAEqwertyuiopasdfghjklzxcvbnm_1234"),
     },
     { kind: "npm-token", value: parts("npm_", "Nkqrstuvwxyz0123456789abcdefghijklm") },
+    { kind: "gitlab-token", value: parts("glpat-", "short") },
+    { kind: "gitlab-runner-token", value: parts("glrt-", "short") },
+    { kind: "huggingface-token", value: parts("hf_", "short") },
+    { kind: "digitalocean-token", value: parts("dop_v1_", "A".repeat(64)) },
+    { kind: "sendgrid-key", value: parts("SG.", "a".repeat(21), ".", "b".repeat(43)) },
+    { kind: "shopify-token", value: parts("shpat_", "a".repeat(31)) },
+    { kind: "square-token", value: parts("sq0atp-", "a".repeat(21)) },
+    { kind: "linear-token", value: parts("lin_api_", "a".repeat(39)) },
+    { kind: "slack-app-token", value: parts("xapp-", "1-", "A1234567890-1234567890123-", "short") },
   ];
 
   it.each(positiveFixtures)("detects $kind", ({ kind, value }) => {
