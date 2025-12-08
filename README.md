@@ -211,8 +211,8 @@ A standard [JSON Schema](https://json-schema.org) (Draft 2020-12) is accepted an
 ```bash
 envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json]
 envsentinel scan [dir] [--json]
-envsentinel example [--schema file] [-o .env.example]
-envsentinel types [--schema file] [-o env.d.ts]
+envsentinel example [--schema file] [-o | --out .env.example]
+envsentinel types [--schema file] [-o | --out env.d.ts]
 envsentinel diff [--example .env.example] [--env .env]
 envsentinel mcp
 envsentinel --help
@@ -228,6 +228,7 @@ Default env file: `.env`.
 | `--strict-file` | Do not fill missing schema keys from `process.env` |
 | `--fix` | `check` appends missing keys that have a `default` to the env file (created if absent), then validates. Only key names are reported |
 | `--json` | `check` / `scan` print one machine-readable JSON object instead of the human report |
+| `-o, --out` | Output path for `example` / `types` (default `.env.example` / `env.d.ts`) |
 
 `--json` never contains **values** — only issue metadata, counts, and leak locations — so piping the report into CI logs or another tool cannot leak secrets:
 
