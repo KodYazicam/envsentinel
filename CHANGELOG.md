@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `--workspace` for `check`, `example`, `types`, and `diff`: every package listed
+  in `envsentinel.workspace.json` (relative directory globs, `*` matches one path
+  segment) runs with the same options. `check --workspace --json` emits one
+  aggregate document; a broken package is reported and the rest still run.
 - The recursive scan covers more text formats (shell, Go, Rust, Java, Kotlin,
   Ruby, PHP, C#, Swift, Terraform/HCL, SQL, TOML, INI, properties, XML, `.pem` /
   `.key` / `.crt`, ...) and extensionless credential files (`Dockerfile`,
