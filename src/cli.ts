@@ -2,9 +2,10 @@
 import { existsSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import { resolve, relative } from "node:path";
 import { formatEnvValue, parseEnv } from "./parse.js";
-import { validateEnv, exampleFromSchema, typesFromSchema } from "./schema.js";
+import { validateEnv, exampleFromSchema, typesFromSchema, type Issue } from "./schema.js";
 import { scanText, diffExample } from "./scan.js";
 import { loadSchema, loadEnvFile, readTextFile, walkScanFiles } from "./project.js";
+import { loadWorkspace } from "./workspace.js";
 import { invokedDirectly } from "./main.js";
 import { packageVersion } from "./version.js";
 
@@ -16,11 +17,11 @@ One JSON schema drives five commands: check, scan, example, types, diff.
 Nothing is uploaded. There is no cloud.
 
 Usage:
-  envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json]
+  envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json] [--workspace]
   envsentinel scan [dir] [--json]
-  envsentinel example [--schema file] [-o .env.example]
-  envsentinel types [--schema file] [-o env.d.ts]
-  envsentinel diff [--example .env.example] [--env .env]
+  envsentinel example [--schema file] [-o .env.example] [--workspace]
+  envsentinel types [--schema file] [-o env.d.ts] [--workspace]
+  envsentinel diff [--example .env.example] [--env .env] [--workspace]
   envsentinel mcp
 
 MCP:
@@ -45,6 +46,12 @@ scan:
   DigitalOcean / SendGrid / Shopify / Square / Linear / PEM shapes. Skips
   node_modules, .git, dist, .venv, vendor, lockfiles, and .env.example.
   --json prints one JSON object with the leak list (no secret values).
+
+workspace:
+  --workspace runs check, example, types, or diff in every package listed
+  in envsentinel.workspace.json at the current directory. Patterns are
+  relative directory globs; * matches inside one path segment. Options
+  apply per package. check --workspace --json prints one aggregate object.
 
 License: Apache-2.0.
 https://github.com/KodYazicam/envsentinel
@@ -88,6 +95,138 @@ function writeOutput(cwd: string, out: string, content: string): void {
   } catch (error) {
     throw new Error(`${out}: cannot write file (${(error as Error).message})`);
   }
+}
+
+interface CheckOptions {
+  schema?: string;
+  env: string;
+  strict: boolean;
+  strictFile: boolean;
+  fix: boolean;
+}
+
+interface CheckReport {
+  ok: boolean;
+  env: string;
+  variables: number;
+  issues: Issue[];
+  fixed?: string[];
+}
+
+function checkProject(cwd: string, options: CheckOptions): { report: CheckReport; fixedLine?: string } {
+  const { schema } = loadSchema(cwd, options.schema);
+  const fileEnv = loadEnvFile(cwd, options.env);
+  const fixed: string[] = [];
+  let fixedLine: string | undefined;
+  if (options.fix) {
+    const defaults: Record<string, string> = {};
+    for (const [key, field] of Object.entries(schema.fields)) {
+      if (fileEnv[key] === undefined && field.default !== undefined && field.default !== "") {
+        defaults[key] = field.default;
+      }
+    }
+    if (Object.keys(defaults).length > 0) {
+      const path = resolve(cwd, options.env);
+      let existing = "";
+      try {
+        existing = readFileSync(path, "utf8");
+      } catch {
+        existing = "";
+      }
+      if (existing && !existing.endsWith("\n")) existing += "\n";
+      const block = Object.entries(defaults)
+        .map(([key, value]) => `${key}=${formatEnvValue(value)}`)
+        .join("\n");
+      try {
+        writeFileSync(path, `${existing}${block}\n`);
+      } catch (error) {
+        throw new Error(`${options.env}: cannot write env file (${(error as Error).message})`);
+      }
+      Object.assign(fileEnv, defaults);
+      fixed.push(...Object.keys(defaults));
+      fixedLine = `fixed  ${fixed.join(", ")}`;
+    }
+  }
+  const merged: Record<string, string | undefined> = { ...fileEnv };
+  if (!options.strictFile) {
+    for (const key of Object.keys(schema.fields)) {
+      if (merged[key] === undefined && process.env[key] !== undefined) {
+        merged[key] = process.env[key];
+      }
+    }
+  }
+  const result = validateEnv(merged, schema);
+  const unknown = result.issues.filter((issue) => issue.severity === "warning");
+  const strictFailed = options.strict && unknown.length > 0;
+  const report: CheckReport = {
+    ok: result.ok && !strictFailed,
+    env: options.env,
+    variables: Object.keys(result.values).length,
+    issues: [
+      ...result.issues,
+      ...(strictFailed
+        ? [{ key: "--strict", message: "unknown keys are not allowed", severity: "error" as const }]
+        : []),
+    ],
+  };
+  if (options.fix) report.fixed = fixed;
+  return { report, fixedLine };
+}
+
+function printCheck(report: CheckReport, fixedLine?: string): void {
+  if (fixedLine) console.log(fixedLine);
+  for (const issue of report.issues) {
+    const tag = issue.severity === "error" ? "error" : "warn ";
+    console.error(`${tag}  ${issue.key}: ${issue.message}`);
+  }
+  if (report.ok) console.log(`ok  ${report.variables} variables`);
+}
+
+function checkOptions(flag: (name: string, fallback?: string) => string | undefined, has: (name: string) => boolean): CheckOptions {
+  return {
+    schema: flag("--schema"),
+    env: flag("--env", ".env") as string,
+    strict: has("--strict"),
+    strictFile: has("--strict-file"),
+    fix: has("--fix"),
+  };
+}
+
+function runWorkspaceCheck(cwd: string, options: CheckOptions, json: boolean): number {
+  const workspace = loadWorkspace(cwd);
+  const packages: Array<Record<string, unknown>> = [];
+  let failed = false;
+  for (const pkg of workspace.packages) {
+    const label = relative(cwd, pkg) || ".";
+    try {
+      const { report, fixedLine } = checkProject(pkg, options);
+      if (!report.ok) failed = true;
+      if (json) {
+        packages.push({ package: label, ...report });
+      } else {
+        console.log(`# ${label}`);
+        printCheck(report, fixedLine);
+      }
+    } catch (error) {
+      failed = true;
+      const message = (error as Error).message;
+      if (json) packages.push({ package: label, ok: false, error: message });
+      else console.error(`error  ${label}: ${message}`);
+    }
+  }
+  if (json) console.log(JSON.stringify({ ok: !failed, packages }, null, 2));
+  return failed ? 1 : 0;
+}
+
+function runWorkspaceCommand(cwd: string, argv: string[]): number {
+  const workspace = loadWorkspace(cwd);
+  const rest = argv.slice(1).filter((arg) => arg !== "--workspace");
+  let failed = false;
+  for (const pkg of workspace.packages) {
+    console.log(`# ${relative(cwd, pkg) || "."}`);
+    if (run([argv[0], ...rest], pkg) !== 0) failed = true;
+  }
+  return failed ? 1 : 0;
 }
 
 export function run(argv: string[], cwd = process.cwd()): number {
@@ -137,75 +276,24 @@ export function run(argv: string[], cwd = process.cwd()): number {
     };
     const has = (name: string): boolean => argv.includes(name);
 
+    if (has("--workspace")) {
+      if (cmd === "check") {
+        return runWorkspaceCheck(cwd, checkOptions(flag, has), has("--json"));
+      }
+      if (cmd === "example" || cmd === "types" || cmd === "diff") {
+        return runWorkspaceCommand(cwd, argv);
+      }
+      throw new Error(`--workspace is not supported for ${cmd}`);
+    }
+
     if (cmd === "check") {
-      const { schema } = loadSchema(cwd, flag("--schema"));
-      const envName = flag("--env", ".env") as string;
-      const fileEnv = loadEnvFile(cwd, envName);
-      const fixed: string[] = [];
-      if (has("--fix")) {
-        const defaults: Record<string, string> = {};
-        for (const [key, field] of Object.entries(schema.fields)) {
-          if (fileEnv[key] === undefined && field.default !== undefined && field.default !== "") {
-            defaults[key] = field.default;
-          }
-        }
-        if (Object.keys(defaults).length > 0) {
-          const path = resolve(cwd, envName);
-          let existing = "";
-          try {
-            existing = readFileSync(path, "utf8");
-          } catch {
-            existing = "";
-          }
-          if (existing && !existing.endsWith("\n")) existing += "\n";
-          const block = Object.entries(defaults)
-            .map(([key, value]) => `${key}=${formatEnvValue(value)}`)
-            .join("\n");
-          try {
-            writeFileSync(path, `${existing}${block}\n`);
-          } catch (error) {
-            throw new Error(`${envName}: cannot write env file (${(error as Error).message})`);
-          }
-          Object.assign(fileEnv, defaults);
-          fixed.push(...Object.keys(defaults));
-          if (!has("--json")) console.log(`fixed  ${fixed.join(", ")}`);
-        }
-      }
-      const merged: Record<string, string | undefined> = { ...fileEnv };
-      if (!has("--strict-file")) {
-        for (const key of Object.keys(schema.fields)) {
-          if (merged[key] === undefined && process.env[key] !== undefined) {
-            merged[key] = process.env[key];
-          }
-        }
-      }
-      const result = validateEnv(merged, schema);
-      const unknown = result.issues.filter((i) => i.severity === "warning");
-      const strictFailed = has("--strict") && unknown.length > 0;
+      const { report, fixedLine } = checkProject(cwd, checkOptions(flag, has));
       if (has("--json")) {
-        const report: Record<string, unknown> = {
-          ok: result.ok && !strictFailed,
-          env: envName,
-          variables: Object.keys(result.values).length,
-          issues: [...result.issues, ...(strictFailed ? [{ key: "--strict", message: "unknown keys are not allowed", severity: "error" }] : [])],
-        };
-        if (has("--fix")) report.fixed = fixed;
         console.log(JSON.stringify(report, null, 2));
         return report.ok ? 0 : 1;
       }
-      for (const issue of result.issues) {
-        const tag = issue.severity === "error" ? "error" : "warn ";
-        console.error(`${tag}  ${issue.key}: ${issue.message}`);
-      }
-      if (strictFailed) {
-        console.error("error  --strict: unknown keys are not allowed");
-        return 1;
-      }
-      if (result.ok) {
-        console.log(`ok  ${Object.keys(result.values).length} variables`);
-        return 0;
-      }
-      return 1;
+      printCheck(report, fixedLine);
+      return report.ok ? 0 : 1;
     }
 
     if (cmd === "scan") {

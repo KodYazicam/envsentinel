@@ -10,7 +10,7 @@ export interface LoadedSchema {
 }
 
 /** Strip a UTF-8 BOM: Windows editors add one and JSON.parse rejects it. */
-function stripBom(text: string): string {
+export function stripBom(text: string): string {
   return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
 }
 
@@ -18,7 +18,7 @@ function stripBom(text: string): string {
  * V8 appends a snippet of the input to JSON.parse errors. Schema files can
  * contain secret-looking defaults, so keep only the reason.
  */
-function jsonErrorReason(message: string): string {
+export function jsonErrorReason(message: string): string {
   return message.replace(/, "[\s\S]*" is not valid JSON$/, "").replace(/ is not valid JSON$/, "");
 }
 
