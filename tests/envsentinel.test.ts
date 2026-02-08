@@ -86,6 +86,10 @@ BAD
     const env = parseEnv(`A="${lines.join("\n")}`);
     expect(env.A.length).toBeGreaterThan(lines.join("\n").length);
   });
+
+  it("accepts any whitespace after export", () => {
+    expect(parseEnv("export\tA=1\nexport  B=2\nexport C=3\n")).toEqual({ A: "1", B: "2", C: "3" });
+  });
 });
 
 describe("stringifyEnv", () => {
@@ -95,9 +99,10 @@ describe("stringifyEnv", () => {
     );
   });
 
-  it("rejects keys and values that could inject an additional .env assignment", () => {
-    expect(() => stringifyEnv({ TOKEN: "safe\nINJECTED=1" })).toThrow(/contains a newline/);
-    expect(() => stringifyEnv({ TOKEN: "safe\rINJECTED=1" })).toThrow(/contains a newline/);
+  it("escapes newline values and rejects keys that could inject an assignment", () => {
+    expect(parseEnv(stringifyEnv({ TOKEN: "safe\nINJECTED=1" }))).toEqual({ TOKEN: "safe\nINJECTED=1" });
+    expect(parseEnv(stringifyEnv({ TOKEN: "safe\rINJECTED=1" }))).toEqual({ TOKEN: "safe\rINJECTED=1" });
+    expect(stringifyEnv({ TOKEN: "safe\nINJECTED=1" })).not.toMatch(/^INJECTED=/m);
     expect(() => stringifyEnv({ "SAFE\nINJECTED": "1" })).toThrow(/invalid environment variable name/);
     expect(() => stringifyEnv({ "BAD-NAME": "1" })).toThrow(/invalid environment variable name/);
     expect(parseEnv(stringifyEnv({ TOKEN: "safe value" })).TOKEN).toBe("safe value");
