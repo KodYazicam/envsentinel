@@ -282,7 +282,7 @@ describe("cli command surface", () => {
   it("does not count unreadable files as scanned", () => {
     // root can read mode-000 files, so the failure cannot be simulated there.
     if (process.getuid?.() === 0) return;
-    const dir = project({ fields: {} });
+    const dir = mkdtempSync(join(tmpdir(), "envsentinel-cli-unreadable-"));
     writeFileSync(join(dir, "ok.env"), "PORT=1\n");
     writeFileSync(join(dir, "locked.env"), "PORT=2\n", { mode: 0o000 });
 
