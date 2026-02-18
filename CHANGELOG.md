@@ -73,6 +73,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   quotes, and tabs.
 - Whitespace-only values are rejected for `number` fields instead of coercing
   to `0`.
+- `stringifyEnv` escapes newline-bearing values like any other value instead
+  of throwing; `parseEnv` round-trips them, so no assignment can be injected.
+- `parseSchema` rejects unknown field properties (`"requird": false`) instead
+  of silently ignoring them, so a typo cannot change validation semantics.
 
 ### Fixed
 
@@ -118,6 +122,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `envsentinel.schema.json`).
 - An unreadable schema path (for example a directory) reports
   `cannot read schema` instead of the misleading `invalid JSON`.
+- Unknown CLI options are rejected (`unknown option: --stict-file`) instead of
+  silently ignored, a value on a boolean flag is an error, unexpected
+  positional arguments are rejected, and `--` ends option parsing.
+- `check --fix` only treats a missing env file as empty; an existing file that
+  cannot be read aborts instead of being overwritten with defaults.
+- Workspace wildcards no longer expand hidden directories or build/vendor
+  output (`node_modules`, `dist`, ...); explicit patterns still address them.
+- `export` followed by a tab (or any whitespace) is parsed as an assignment,
+  in both `.env` parsing and scan metadata.
+- `scan --json` counts only files that were actually read in `filesScanned`.
+- Standard JSON Schema boolean property schemas (`"A": true`) are accepted;
+  `false` is rejected with a clear error.
 
 ### Security
 

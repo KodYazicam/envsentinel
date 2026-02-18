@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { jsonErrorReason, readTextFile, stripBom } from "./project.js";
+import { shouldSkipDir } from "./scan.js";
 
 export const WORKSPACE_FILE = "envsentinel.workspace.json";
 
@@ -36,7 +37,12 @@ function expandPattern(cwd: string, pattern: string): string[] {
         continue;
       }
       for (const entry of entries) {
-        if (entry.isDirectory() && matchesSegment(segment, entry.name)) {
+        if (!entry.isDirectory()) continue;
+        // A wildcard is a package glob, not a filesystem dump: skip hidden
+        // directories and build/vendor output. An explicit pattern (no `*`)
+        // can still address them.
+        if (entry.name.startsWith(".") || shouldSkipDir(entry.name)) continue;
+        if (matchesSegment(segment, entry.name)) {
           next.push(join(base, entry.name));
         }
       }

@@ -204,7 +204,7 @@ A standard [JSON Schema](https://json-schema.org) (Draft 2020-12) is accepted an
 | `description` or `title` | field description |
 | `writeOnly: true` or `x-envsentinel.secret: true` | `secret` |
 
-`type` arrays are accepted when at most one non-`null` type remains (`["string", "null"]`). Structural keywords that would change which fields exist (`$ref`, `allOf`, `anyOf`, `oneOf`, `not`, `if`/`then`/`else`, `patternProperties`, ...) are rejected with a clear error. Other assertions (`pattern`, `minLength`, `minimum`, ...) are not enforced by envsentinel; use envsentinel's own schema language if you need that validation.
+`type` arrays are accepted when at most one non-`null` type remains (`["string", "null"]`). Boolean property schemas are accepted too: `true` becomes an optional string field, while `false` (a property that can never have a value) is rejected. Structural keywords that would change which fields exist (`$ref`, `allOf`, `anyOf`, `oneOf`, `not`, `if`/`then`/`else`, `patternProperties`, ...) are rejected with a clear error. Other assertions (`pattern`, `minLength`, `minimum`, ...) are not enforced by envsentinel; use envsentinel's own schema language if you need that validation.
 
 ## CLI
 
@@ -231,7 +231,11 @@ Default env file: `.env`.
 | `--workspace` | `check` / `example` / `types` / `diff` run in every package of `envsentinel.workspace.json` |
 | `-o, --out` | Output path for `example` / `types` (default `.env.example` / `env.d.ts`) |
 
-Every value flag also accepts the `--flag=value` form, for example `--schema=env.schema.json` or `-o=env.d.ts`.
+Every value flag also accepts the `--flag=value` form, for example `--schema=env.schema.json` or `-o=env.d.ts`. Unknown options and unexpected positional arguments are errors, and `--` ends option parsing so a path that starts with `-` can still be scanned:
+
+```bash
+envsentinel scan -- -generated
+```
 
 ### Monorepos
 
@@ -241,7 +245,7 @@ In a monorepo every package usually has its own `env.schema.json` and `.env`. Li
 { "packages": ["apps/*", "packages/*"] }
 ```
 
-`*` matches inside a single path segment; every matched directory is a package. Then pass `--workspace`:
+`*` matches inside a single path segment; every matched directory is a package. Wildcards skip hidden directories and build/vendor output (`node_modules`, `dist`, `coverage`, ...); list such a directory explicitly if it really is a package. Then pass `--workspace`:
 
 ```bash
 envsentinel check --workspace --strict-file
