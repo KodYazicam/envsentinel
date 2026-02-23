@@ -6,6 +6,7 @@ import { validateEnv, exampleFromSchema, typesFromSchema, type Issue } from "./s
 import { scanText, diffExample } from "./scan.js";
 import { loadSchema, loadEnvFile, readTextFile, walkScanFiles } from "./project.js";
 import { loadWorkspace } from "./workspace.js";
+import { defaultSchemaName, schemaFromEnv } from "./init.js";
 import { invokedDirectly } from "./main.js";
 import { packageVersion } from "./version.js";
 
@@ -13,7 +14,7 @@ function help(): string {
   return `
 envsentinel — validate env files, scan secrets, generate types
 
-One JSON schema drives five commands: check, scan, example, types, diff.
+One JSON schema drives six commands: check, scan, example, types, diff, init.
 Nothing is uploaded. There is no cloud.
 
 Usage:
@@ -22,6 +23,7 @@ Usage:
   envsentinel example [--schema file] [-o .env.example] [--workspace]
   envsentinel types [--schema file] [-o env.d.ts] [--workspace]
   envsentinel diff [--example .env.example] [--env .env] [--workspace]
+  envsentinel init [--env .env] [-o env.schema.json] [--force]
   envsentinel mcp
 
 MCP:
@@ -52,6 +54,13 @@ workspace:
   in envsentinel.workspace.json at the current directory. Patterns are
   relative directory globs; * matches inside one path segment. Options
   apply per package. check --workspace --json prints one aggregate object.
+
+init:
+  Infers env.schema.json from an existing env file: types come from each
+  value, keys that look secret get "secret": true, and comment lines above
+  a key become its description. Values are never copied into the schema.
+  Refuses to overwrite an existing file unless --force is passed; -o -
+  prints the schema to stdout.
 
 License: Apache-2.0.
 https://github.com/KodYazicam/envsentinel
@@ -252,6 +261,7 @@ const COMMAND_FLAGS: Record<string, FlagSpec> = {
   example: { values: ["--schema", "-o", "--out"], booleans: ["--workspace"] },
   types: { values: ["--schema", "-o", "--out"], booleans: ["--workspace"] },
   diff: { values: ["--example", "--env"], booleans: ["--workspace"] },
+  init: { values: ["--env", "-o", "--out"], booleans: ["--force"] },
 };
 
 interface ParsedArgv {
@@ -481,6 +491,34 @@ export function run(argv: string[], cwd = process.cwd()): number {
         return 0;
       }
       return missing.length ? 1 : 0;
+    }
+
+    if (cmd === "init") {
+      const envName = flag("--env", ".env") as string;
+      if (!existsSync(resolve(cwd, envName))) {
+        console.error(`missing ${envName}`);
+        return 1;
+      }
+      const source = readTextFile(resolve(cwd, envName), envName);
+      const out = flag("-o") ?? flag("--out") ?? "env.schema.json";
+      const content = `${JSON.stringify(schemaFromEnv(source, defaultSchemaName(cwd)), null, 2)}\n`;
+      if (out === "-") {
+        console.log(content.replace(/\n$/, ""));
+        return 0;
+      }
+      try {
+        // "wx" refuses an existing file without a check-then-write race.
+        writeFileSync(resolve(cwd, out), content, { flag: has("--force") ? "w" : "wx" });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+          console.error(`${out} already exists (use --force to overwrite)`);
+          return 1;
+        }
+        console.error(`${out}: cannot write file (${(error as Error).message})`);
+        return 1;
+      }
+      console.log(`wrote ${out}`);
+      return 0;
     }
 
     console.error(`unknown command: ${cmd}`);
