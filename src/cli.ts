@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import { resolve, relative } from "node:path";
-import { formatEnvValue, parseEnv } from "./parse.js";
+import { formatEnvValue, duplicateKeys, parseEnv } from "./parse.js";
 import { validateEnv, exampleFromSchema, typesFromSchema, type Issue } from "./schema.js";
 import { scanText, diffExample } from "./scan.js";
-import { loadSchema, loadEnvFile, readTextFile, walkScanFiles } from "./project.js";
+import { loadSchema, loadEnvEntries, readTextFile, walkScanFiles } from "./project.js";
 import { loadWorkspace } from "./workspace.js";
 import { defaultSchemaName, schemaFromEnv } from "./init.js";
 import { invokedDirectly } from "./main.js";
@@ -35,9 +35,10 @@ Default env:    .env
 
 check:
   Reads --env, then fills missing schema keys from process.env unless
-  --strict-file is set. Unknown keys in the file are warnings unless
-  --strict is set (then they fail the run). Empty values fall back to
-  the field default when one is declared. --fix appends missing keys
+  --strict-file is set. Unknown keys and duplicate assignments are
+  warnings unless --strict is set (then they fail the run). Empty values
+  fall back to the field default when one is declared. --fix appends
+  missing keys
   that have a default to the env file (creating it if needed) before
   validating; only key names are reported. --json prints a machine-
   readable report (issues and counts only, never values).
@@ -124,7 +125,10 @@ interface CheckReport {
 
 function checkProject(cwd: string, options: CheckOptions): { report: CheckReport; fixedLine?: string } {
   const { schema } = loadSchema(cwd, options.schema);
-  const fileEnv = loadEnvFile(cwd, options.env);
+  const entries = loadEnvEntries(cwd, options.env);
+  const fileEnv: Record<string, string> = {};
+  // A later assignment for the same key wins; duplicates are reported below.
+  for (const entry of entries) fileEnv[entry.key] = entry.value;
   const fixed: string[] = [];
   let fixedLine: string | undefined;
   if (options.fix) {
@@ -169,16 +173,25 @@ function checkProject(cwd: string, options: CheckOptions): { report: CheckReport
     }
   }
   const result = validateEnv(merged, schema);
-  const unknown = result.issues.filter((issue) => issue.severity === "warning");
-  const strictFailed = options.strict && unknown.length > 0;
+  const duplicates: Issue[] = duplicateKeys(entries).map(({ key, count }) => ({
+    key,
+    message: `duplicate assignment (${count} occurrences; the last one wins)`,
+    severity: "warning",
+  }));
+  const warnings = [
+    ...result.issues.filter((issue) => issue.severity === "warning"),
+    ...duplicates,
+  ];
+  const strictFailed = options.strict && warnings.length > 0;
   const report: CheckReport = {
     ok: result.ok && !strictFailed,
     env: options.env,
     variables: Object.keys(result.values).length,
     issues: [
       ...result.issues,
+      ...duplicates,
       ...(strictFailed
-        ? [{ key: "--strict", message: "unknown keys are not allowed", severity: "error" as const }]
+        ? [{ key: "--strict", message: "warnings are not allowed", severity: "error" as const }]
         : []),
     ],
   };

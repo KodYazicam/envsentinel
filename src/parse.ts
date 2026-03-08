@@ -150,6 +150,18 @@ export function parseEnvEntries(source: string): EnvEntry[] {
 }
 
 /**
+ * Keys assigned more than once, in first-seen order. The count includes every
+ * assignment; parsing keeps the last value.
+ */
+export function duplicateKeys(entries: EnvEntry[]): Array<{ key: string; count: number }> {
+  const counts = new Map<string, number>();
+  for (const entry of entries) counts.set(entry.key, (counts.get(entry.key) ?? 0) + 1);
+  return [...counts]
+    .filter(([, count]) => count > 1)
+    .map(([key, count]) => ({ key, count }));
+}
+
+/**
  * Render a value for a `.env` assignment. Values that need quoting are wrapped
  * in double quotes and escaped with the same rules `parseEnv` understands, so
  * generated files round-trip and cannot gain an extra assignment.
