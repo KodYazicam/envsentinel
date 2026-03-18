@@ -1,5 +1,5 @@
 import { convertJsonSchema, isJsonSchema } from "./json-schema.js";
-import { formatEnvValue } from "./parse.js";
+import { formatEnvValue, ownValue } from "./parse.js";
 
 export type EnvType = "string" | "number" | "boolean" | "url" | "email" | "enum" | "json";
 
@@ -68,7 +68,8 @@ export function parseSchema(raw: unknown, source = "schema"): EnvSchema {
   if (data.name !== undefined && typeof data.name !== "string") {
     throw new Error(`${source}: "name" must be a string`);
   }
-  const fields: Record<string, FieldSchema> = {};
+  // A Map keeps every field name, including "__proto__" and "constructor".
+  const fields = new Map<string, FieldSchema>();
   for (const [key, value] of Object.entries(data.fields as Record<string, unknown>)) {
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
       throw new Error(`${source}: invalid field name "${key}"`);
@@ -131,12 +132,12 @@ export function parseSchema(raw: unknown, source = "schema"): EnvSchema {
         throw new Error(`${label}: invalid default (${(error as Error).message})`);
       }
     }
-    fields[key] = parsed;
+    fields.set(key, parsed);
   }
   return {
     $schema: data.$schema as string | undefined,
     name: data.name as string | undefined,
-    fields,
+    fields: Object.fromEntries(fields),
   };
 }
 
@@ -205,9 +206,10 @@ export function validateEnv(
   schema: EnvSchema,
 ): { ok: boolean; values: Record<string, unknown>; issues: Issue[] } {
   const issues: Issue[] = [];
-  const values: Record<string, unknown> = {};
+  const values = new Map<string, unknown>();
   for (const [key, field] of Object.entries(schema.fields)) {
-    const raw = env[key] === undefined || env[key] === "" ? field.default : env[key];
+    const assigned = ownValue(env, key);
+    const raw = assigned === undefined || assigned === "" ? field.default : assigned;
     if (raw === undefined || raw === "") {
       if (field.required !== false) {
         issues.push({ key, message: "missing required variable", severity: "error" });
@@ -215,7 +217,7 @@ export function validateEnv(
       continue;
     }
     try {
-      values[key] = coerce(raw, field);
+      values.set(key, coerce(raw, field));
     } catch (error) {
       issues.push({
         key,
@@ -226,7 +228,7 @@ export function validateEnv(
   }
   for (const key of Object.keys(env)) {
     if (env[key] === undefined) continue;
-    if (!(key in schema.fields) && key.trim()) {
+    if (!Object.hasOwn(schema.fields, key) && key.trim()) {
       issues.push({
         key,
         message: "variable is not declared in the schema",
@@ -234,7 +236,11 @@ export function validateEnv(
       });
     }
   }
-  return { ok: issues.every((i) => i.severity !== "error"), values, issues };
+  return {
+    ok: issues.every((i) => i.severity !== "error"),
+    values: Object.fromEntries(values),
+    issues,
+  };
 }
 
 export function exampleFromSchema(schema: EnvSchema): string {
