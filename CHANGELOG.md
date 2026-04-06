@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file/line locations) for GitHub code scanning and other SARIF consumers.
   `sarifFromLeaks` is exported from the library. `--sarif` and `--json` are
   mutually exclusive.
+- Inline suppression for the secret scan: `envsentinel-ignore` on a line,
+  `envsentinel-ignore-next-line` above it, or `envsentinel-ignore-file` for the
+  whole file. The markers are exact, case-sensitive words and work in any
+  comment syntax, in the CLI, SARIF/JSON output, and the MCP tool.
 
 ## [1.1.0] - 2026-12-16
 

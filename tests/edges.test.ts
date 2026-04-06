@@ -241,6 +241,36 @@ describe("scan helpers", () => {
   });
 });
 
+describe("scan ignore directives", () => {
+  const secret = ["sk-", "abcdefghijklmnopqrstuvwxyz123456"].join("");
+
+  it("skips a line marked with envsentinel-ignore", () => {
+    const source = `A=${secret} # envsentinel-ignore\nB=${secret}\n`;
+    expect(scanText("fixture.env", source).map((leak) => leak.line)).toEqual([2]);
+  });
+
+  it("skips exactly the next line after envsentinel-ignore-next-line", () => {
+    const source = `# envsentinel-ignore-next-line\nA=${secret}\nB=${secret}\n`;
+    expect(scanText("fixture.env", source).map((leak) => leak.line)).toEqual([3]);
+  });
+
+  it("skips the whole file with envsentinel-ignore-file", () => {
+    expect(scanText("fixture.env", `# envsentinel-ignore-file\nA=${secret}\n`)).toEqual([]);
+  });
+
+  it("works with any comment syntax", () => {
+    expect(scanText("config.ts", `const token = "${secret}"; // envsentinel-ignore\n`)).toEqual([]);
+    expect(scanText("config.yml", `token: ${secret}\n# envsentinel-ignore-next-line\ntoken2: ${secret}\n`)).toHaveLength(1);
+  });
+
+  it("ignores near misses and case variants", () => {
+    for (const marker of ["envsentinel-ignore-next", "envsentinel-ignore-files", "ENVSENTINEL-IGNORE"]) {
+      const source = `# ${marker}\nA=${secret}\n`;
+      expect(scanText("fixture.env", source).map((leak) => leak.line)).toEqual([2]);
+    }
+  });
+});
+
 describe("entrypoint and version", () => {
   it("returns false when the module url cannot be resolved", () => {
     expect(invokedDirectly("not a url")).toBe(false);
