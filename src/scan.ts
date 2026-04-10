@@ -134,17 +134,48 @@ export function shouldScanFile(file: string): boolean {
   return !SKIP_SCAN.test(file.replaceAll("\\", "/"));
 }
 
+type IgnoreDirective = "line" | "next-line" | "file";
+
+/**
+ * Suppression markers, in the spirit of eslint-disable: `envsentinel-ignore`
+ * skips its line, `envsentinel-ignore-next-line` the following one, and
+ * `envsentinel-ignore-file` the whole file. They are exact, case-sensitive
+ * words, so a near miss does not hide a leak. The scan is line-based, so the
+ * marker works in any comment syntax (`#`, `//`, `--`, ...).
+ */
+function ignoreDirective(line: string): IgnoreDirective | undefined {
+  if (/\benvsentinel-ignore-file\b/.test(line)) return "file";
+  if (/\benvsentinel-ignore-next-line\b/.test(line)) return "next-line";
+  // (?!-) keeps `envsentinel-ignore-next` from being read as the line marker.
+  if (/\benvsentinel-ignore\b(?!-)/.test(line)) return "line";
+  return undefined;
+}
+
 export function shouldSkipDir(name: string): boolean {
   return SKIP_DIRS.has(name);
 }
 
 export function scanText(file: string, source: string): Leak[] {
   if (!shouldScanFile(file)) return [];
-  const leaks: Leak[] = [];
   const lines = source.split(/\r?\n/);
+  // A file-level marker anywhere wins; the usual place is the top of a fixture
+  // that exists only to hold fake credentials.
+  if (lines.some((line) => ignoreDirective(line) === "file")) return [];
+  const leaks: Leak[] = [];
+  let ignoreNext = false;
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
+    const directive = ignoreDirective(line);
+    if (ignoreNext) {
+      ignoreNext = false;
+      continue;
+    }
+    if (directive === "next-line") {
+      ignoreNext = true;
+      continue;
+    }
     if (line.trim().startsWith("#")) continue;
+    if (directive === "line") continue;
     const key = assignmentKey(line);
     for (const { kind, regex } of SECRET_VALUE) {
       regex.lastIndex = 0;
