@@ -91,6 +91,13 @@ BAD
     expect(parseEnv("export\tA=1\nexport  B=2\nexport C=3\n")).toEqual({ A: "1", B: "2", C: "3" });
   });
 
+  it("ignores invalid assignment keys and keeps an unterminated quoted value raw", () => {
+    expect(parseEnv("1BAD=x\nBAD-KEY=y\nGOOD=1\n")).toEqual({ GOOD: "1" });
+    // The trailing backslash escapes nothing, but the quote never closes, so
+    // the raw value (including the opening quote) is kept.
+    expect(parseEnv('A="abc\\')).toEqual({ A: '"abc\\' });
+  });
+
   it("reports duplicate keys while keeping the last value", () => {
     const source = "A=1\nB=2\nA=3\nC=4\nA=5\n";
     expect(parseEnv(source)).toEqual({ A: "5", B: "2", C: "4" });
@@ -146,6 +153,16 @@ describe("validateEnv", () => {
     expect(validateEnv({ DB: "sqlite:///var/lib/app.db" }, urlSchema).ok).toBe(true);
     expect(validateEnv({ DB: "sqlite:" }, urlSchema).ok).toBe(false);
     expect(validateEnv({ DB: "https:" }, urlSchema).ok).toBe(false);
+  });
+
+  it("reports boolean and hostless-url failures with their reason", () => {
+    const typed: EnvSchema = { fields: { FLAG: { type: "boolean" }, DB: { type: "url" } } };
+    const result = validateEnv({ FLAG: "maybe", DB: "postgres:///db" }, typed);
+    expect(result.ok).toBe(false);
+    expect(result.issues.map((issue) => issue.message)).toEqual([
+      "not a boolean (use true/false, 1/0, yes/no)",
+      "not a url",
+    ]);
   });
 
   it("fails on bad enum and missing url", () => {

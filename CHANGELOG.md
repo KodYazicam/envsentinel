@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `envsentinel-ignore-next-line` above it, or `envsentinel-ignore-file` for the
   whole file. The markers are exact, case-sensitive words and work in any
   comment syntax, in the CLI, SARIF/JSON output, and the MCP tool.
+- More tests for the remaining reachable error paths: JSON Schema import
+  rejections, schema metadata, `.env` parsing edges, workspace globs, the CLI
+  entrypoint check, and MCP tool errors. The coverage gates were raised to
+  92% statements / 87% branches / 93% functions / 94% lines.
 - `example` and `types` accept `-o -` (or `--out -`) to print their output to
   stdout instead of creating a file named `-`, matching `init`. The `wrote`
   line is suppressed when nothing is written.
