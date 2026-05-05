@@ -146,6 +146,26 @@ describe("envsentinel MCP server over stdio protocol", () => {
     }
   });
 
+  it("returns tool errors for scan, example, and diff failures", async () => {
+    const root = mkdtempSync(join(tmpdir(), "envsentinel-protocol-errors-"));
+    const { request, close } = await connect();
+    try {
+      const scan = await request("scan_secrets", { root: join(root, "missing") });
+      expect(scan.isError).toBe(true);
+      expect(scan.content[0].text).toContain("scan root not found");
+
+      const example = await request("generate_example", { root });
+      expect(example.isError).toBe(true);
+      expect(example.content[0].text).toContain("schema not found");
+
+      const diff = await request("diff_env", { root });
+      expect(diff.isError).toBe(true);
+      expect(diff.content[0].text).toContain("missing .env.example");
+    } finally {
+      await close();
+    }
+  });
+
   it("returns a tool error for a broken schema", async () => {
     const root = mkdtempSync(join(tmpdir(), "envsentinel-protocol-broken-"));
     writeFileSync(join(root, "env.schema.json"), "{not json");
