@@ -225,8 +225,8 @@ A standard [JSON Schema](https://json-schema.org) (Draft 2020-12) is accepted an
 ```bash
 envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json]
 envsentinel scan [dir] [--json | --sarif]
-envsentinel example [--schema file] [-o | --out .env.example]
-envsentinel types [--schema file] [-o | --out env.d.ts]
+envsentinel example [--schema file] [-o | --out .env.example] [--check]
+envsentinel types [--schema file] [-o | --out env.d.ts] [--check]
 envsentinel diff [--example .env.example] [--env .env]
 envsentinel init [--env .env] [-o env.schema.json] [--force]
 envsentinel mcp
@@ -244,6 +244,7 @@ Default env file: `.env`.
 | `--fix` | `check` appends missing keys that have a `default` to the env file (created if absent), then validates. Only key names are reported |
 | `--json` | `check` / `scan` print one machine-readable JSON object instead of the human report |
 | `--sarif` | `scan` prints a SARIF 2.1.0 log instead (for GitHub code scanning); cannot be combined with `--json` |
+| `--check` | `example` / `types` verify that the output file is current instead of writing it (exit 1 when stale or missing) |
 | `--workspace` | `check` / `example` / `types` / `diff` run in every package of `envsentinel.workspace.json` |
 | `-o, --out` | Output path for `example` / `types` / `init` (default `.env.example` / `env.d.ts` / `env.schema.json`); `-` prints to stdout |
 | `--force` | `init` replaces an existing schema file |
@@ -335,6 +336,8 @@ The action builds this repository (no npm registry) and runs `check` (then `scan
 - run: npx @kodyazicam/envsentinel check --strict-file
 - run: npx @kodyazicam/envsentinel scan .
 - run: npx @kodyazicam/envsentinel diff
+- run: npx @kodyazicam/envsentinel example --check
+- run: npx @kodyazicam/envsentinel types --check -o src/env.d.ts
 ```
 
 Fail the job on missing production secrets; keep `.env.example` committed and `.env` gitignored.
