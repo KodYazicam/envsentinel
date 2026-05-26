@@ -130,7 +130,9 @@ function isEnvKey(key: string): boolean {
 }
 
 function assignmentKey(line: string): string | undefined {
-  const trimmed = line.trimStart();
+  let trimmed = line.trimStart();
+  // A commented-out assignment (`# TOKEN=...`) is still a leak; keep the key.
+  if (trimmed.startsWith("#")) trimmed = trimmed.slice(1).trimStart();
   const cleaned = /^export\s/.test(trimmed) ? trimmed.slice(6).trimStart() : trimmed;
   const equals = cleaned.indexOf("=");
   if (equals <= 0) return undefined;
@@ -182,7 +184,6 @@ export function scanText(file: string, source: string): Leak[] {
       ignoreNext = true;
       continue;
     }
-    if (line.trim().startsWith("#")) continue;
     if (directive === "line") continue;
     const key = assignmentKey(line);
     for (const { kind, regex } of SECRET_VALUE) {
