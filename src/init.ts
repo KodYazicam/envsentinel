@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseEnvEntries } from "./parse.js";
+import { scanText } from "./scan.js";
 import { coerce, type EnvSchema, type FieldSchema } from "./schema.js";
 
 /**
@@ -54,12 +55,25 @@ export function inferField(key: string, value: string, description?: string): Fi
   };
 }
 
+/**
+ * The description is committed inside env.schema.json, so it must never carry
+ * a credential. A comment block that contains a secret-shaped token (checked
+ * with the scanner) or an assignment (`KEY=value`, which can hold anything) is
+ * dropped entirely; ordinary prose is kept.
+ */
+function safeDescription(description: string | undefined): string | undefined {
+  if (!description) return undefined;
+  if (scanText("<comment>", description).length > 0) return undefined;
+  if (/(?:^|\s)[A-Za-z_][A-Za-z0-9_]*\s*=/.test(description)) return undefined;
+  return description;
+}
+
 export function schemaFromEnv(source: string, name?: string): EnvSchema {
   // A Map keeps every key, including "__proto__" and "constructor"; a later
   // assignment for the same key wins, matching parseEnv.
   const fields = new Map<string, FieldSchema>();
   for (const entry of parseEnvEntries(source)) {
-    fields.set(entry.key, inferField(entry.key, entry.value, entry.description));
+    fields.set(entry.key, inferField(entry.key, entry.value, safeDescription(entry.description)));
   }
   return { ...(name ? { name } : {}), fields: Object.fromEntries(fields) };
 }
