@@ -224,7 +224,7 @@ A standard [JSON Schema](https://json-schema.org) (Draft 2020-12) is accepted an
 
 ```bash
 envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json]
-envsentinel scan [dir] [--json | --sarif]
+envsentinel scan [dir] [--json | --sarif] [--baseline file | --write-baseline file]
 envsentinel example [--schema file] [-o | --out .env.example] [--check]
 envsentinel types [--schema file] [-o | --out env.d.ts] [--check]
 envsentinel diff [--example .env.example] [--env .env]
@@ -244,6 +244,8 @@ Default env file: `.env`.
 | `--fix` | `check` appends missing keys that have a `default` to the env file (created if absent), then validates. Only key names are reported |
 | `--json` | `check` / `scan` print one machine-readable JSON object instead of the human report |
 | `--sarif` | `scan` prints a SARIF 2.1.0 log instead (for GitHub code scanning); cannot be combined with `--json` |
+| `--baseline` | `scan` suppresses the findings recorded in a baseline file (same file, kind, and line fingerprint); only new findings fail the run |
+| `--write-baseline` | `scan` records the current findings into a baseline file instead of reporting them; `-` prints it to stdout |
 | `--check` | `example` / `types` verify that the output file is current instead of writing it (exit 1 when stale or missing) |
 | `--workspace` | `check` / `example` / `types` / `diff` run in every package of `envsentinel.workspace.json` |
 | `-o, --out` | Output path for `example` / `types` / `init` (default `.env.example` / `env.d.ts` / `env.schema.json`); `-` prints to stdout |
@@ -291,7 +293,7 @@ Exit codes:
 | Command | `0` | `1` |
 | --- | --- | --- |
 | `check` | no errors (warnings still print unless `--strict`) | missing/invalid required fields, or warnings with `--strict` |
-| `scan` | no leaks | at least one leak |
+| `scan` | no leaks (or every leak is baselined) | at least one leak (with `--baseline`: a new one) |
 | `diff` | keys match, or only extras | missing keys from the example |
 | `example` / `types` | wrote the file | schema missing / I/O error |
 | `init` | wrote the schema (or printed it) | env file missing, schema exists without `--force`, I/O error |
@@ -317,6 +319,15 @@ DEMO_TOKEN=not-a-real-token # envsentinel-ignore
 ```
 
 Comment lines are scanned like any other line: a commented-out secret (`# OPENAI_API_KEY=...`) is still committed to git, so it is still reported. Use the ignore markers for intentional examples.
+
+Adopting the scanner in a repository that already has known findings (or intentional fixtures) is what baselines are for: accept the current state once, then fail only on new leaks. A baseline entry stores the file, the kind, the optional key, and a SHA-256 fingerprint of the matching line - never the value - so a moved line still matches while a changed secret is reported again:
+
+```bash
+envsentinel scan --write-baseline .envsentinel-baseline.json   # once
+envsentinel scan --baseline .envsentinel-baseline.json          # in CI
+```
+
+With `--baseline`, `--json` adds a `baselined` count, `--sarif` only reports new leaks, and the exit code is 1 only when something new is found.
 
 ## GitHub Action
 
@@ -349,6 +360,7 @@ Fail the job on missing production secrets; keep `.env.example` committed and `.
 ```ts
 import { readFileSync } from "node:fs";
 import { validateEnv, parseEnv, parseSchema, scanText, typesFromSchema, exampleFromSchema } from "@kodyazicam/envsentinel";
+import { scanTextWithFingerprints, baselineFromLeaks, applyBaseline, loadBaseline } from "@kodyazicam/envsentinel";
 // after: npm install @kodyazicam/envsentinel
 
 const schema = parseSchema(JSON.parse(readFileSync("env.schema.json", "utf8")));
