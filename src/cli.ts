@@ -20,7 +20,7 @@ One JSON schema drives six commands: check, scan, example, types, diff, init.
 Nothing is uploaded. There is no cloud.
 
 Usage:
-  envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json] [--workspace]
+  envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json | --github] [--workspace]
   envsentinel scan [dir] [--json | --sarif] [--baseline file | --write-baseline file]
   envsentinel example [--schema file] [-o .env.example] [--check] [--workspace]
   envsentinel types [--schema file] [-o env.d.ts] [--check] [--workspace]
@@ -43,7 +43,9 @@ check:
   missing keys
   that have a default to the env file (creating it if needed) before
   validating; only key names are reported. --json prints a machine-
-  readable report (issues and counts only, never values).
+  readable report (issues and counts only, never values). --github prints
+  GitHub Actions annotations (::error / ::warning / ::notice) with the
+  env file and assignment line instead.
 
 scan:
   Walks source-like files and reports AWS / GitHub / GitLab / OpenAI /
@@ -229,6 +231,15 @@ function checkProject(cwd: string, options: CheckOptions): { report: CheckReport
       }
     }
   }
+  // The last assignment wins when a key repeats, so that is the line to report.
+  const lines = new Map<string, number>();
+  for (const entry of entries) {
+    if (entry.line !== undefined) lines.set(entry.key, entry.line);
+  }
+  const withLine = (issue: Issue): Issue => {
+    const line = lines.get(issue.key);
+    return line === undefined ? issue : { ...issue, line };
+  };
   const result = validateEnv(merged, schema);
   const duplicates: Issue[] = duplicateKeys(entries).map(({ key, count }) => ({
     key,
@@ -245,8 +256,8 @@ function checkProject(cwd: string, options: CheckOptions): { report: CheckReport
     env: options.env,
     variables: Object.keys(result.values).length,
     issues: [
-      ...result.issues,
-      ...duplicates,
+      ...result.issues.map(withLine),
+      ...duplicates.map(withLine),
       ...(strictFailed
         ? [{ key: "--strict", message: "warnings are not allowed", severity: "error" as const }]
         : []),
@@ -265,6 +276,35 @@ function printCheck(report: CheckReport, fixedLine?: string): void {
   if (report.ok) console.log(`ok  ${report.variables} variables`);
 }
 
+/** Workflow-command escaping: the data part of an annotation. */
+function escapeAnnotation(value: string): string {
+  return value.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
+}
+
+/** Workflow-command escaping: property values also escape `:` and `,`. */
+function escapeAnnotationProperty(value: string): string {
+  return escapeAnnotation(value).replaceAll(":", "%3A").replaceAll(",", "%2C");
+}
+
+/**
+ * `--github`: print GitHub Actions workflow commands instead of the human
+ * report, so errors show up inline on the PR diff. `file` is the env file
+ * relative to the workspace root.
+ */
+function printAnnotations(report: CheckReport, file: string): void {
+  const fileProperty = `file=${escapeAnnotationProperty(file)}`;
+  for (const issue of report.issues) {
+    const level = issue.severity === "error" ? "error" : "warning";
+    const line = issue.line !== undefined ? `,line=${issue.line}` : "";
+    console.log(
+      `::${level} ${fileProperty}${line},title=envsentinel::${escapeAnnotation(`${issue.key}: ${issue.message}`)}`,
+    );
+  }
+  for (const key of report.fixed ?? []) {
+    console.log(`::notice ${fileProperty},title=envsentinel::fixed ${escapeAnnotation(key)}`);
+  }
+}
+
 function checkOptions(flag: (name: string, fallback?: string) => string | undefined, has: (name: string) => boolean): CheckOptions {
   return {
     schema: flag("--schema"),
@@ -275,7 +315,9 @@ function checkOptions(flag: (name: string, fallback?: string) => string | undefi
   };
 }
 
-function runWorkspaceCheck(cwd: string, options: CheckOptions, json: boolean): number {
+type CheckFormat = "human" | "json" | "github";
+
+function runWorkspaceCheck(cwd: string, options: CheckOptions, format: CheckFormat): number {
   const workspace = loadWorkspace(cwd);
   const packages: Array<Record<string, unknown>> = [];
   let failed = false;
@@ -284,8 +326,10 @@ function runWorkspaceCheck(cwd: string, options: CheckOptions, json: boolean): n
     try {
       const { report, fixedLine } = checkProject(pkg, options);
       if (!report.ok) failed = true;
-      if (json) {
+      if (format === "json") {
         packages.push({ package: label, ...report });
+      } else if (format === "github") {
+        printAnnotations(report, relative(cwd, resolve(pkg, options.env)));
       } else {
         console.log(`# ${label}`);
         printCheck(report, fixedLine);
@@ -293,11 +337,13 @@ function runWorkspaceCheck(cwd: string, options: CheckOptions, json: boolean): n
     } catch (error) {
       failed = true;
       const message = (error as Error).message;
-      if (json) packages.push({ package: label, ok: false, error: message });
-      else console.error(`error  ${label}: ${message}`);
+      if (format === "json") packages.push({ package: label, ok: false, error: message });
+      else if (format === "github") {
+        console.log(`::error title=envsentinel::${escapeAnnotation(`${label}: ${message}`)}`);
+      } else console.error(`error  ${label}: ${message}`);
     }
   }
-  if (json) console.log(JSON.stringify({ ok: !failed, packages }, null, 2));
+  if (format === "json") console.log(JSON.stringify({ ok: !failed, packages }, null, 2));
   return failed ? 1 : 0;
 }
 
@@ -325,7 +371,7 @@ interface FlagSpec {
 const COMMAND_FLAGS: Record<string, FlagSpec> = {
   check: {
     values: ["--schema", "--env"],
-    booleans: ["--strict", "--strict-file", "--fix", "--json", "--workspace"],
+    booleans: ["--strict", "--strict-file", "--fix", "--json", "--github", "--workspace"],
   },
   scan: {
     values: ["--baseline", "--write-baseline"],
@@ -449,9 +495,12 @@ export function run(argv: string[], cwd = process.cwd()): number {
       throw new Error(`unexpected argument: ${parsed.positionals[0]}`);
     }
 
+    if (has("--json") && has("--github")) throw new Error("choose one of --json or --github");
+
     if (has("--workspace")) {
       if (cmd === "check") {
-        return runWorkspaceCheck(cwd, checkOptions(flag, has), has("--json"));
+        const format: CheckFormat = has("--json") ? "json" : has("--github") ? "github" : "human";
+        return runWorkspaceCheck(cwd, checkOptions(flag, has), format);
       }
       if (cmd === "example" || cmd === "types" || cmd === "diff") {
         return runWorkspaceCommand(cwd, argvFromParsed(cmd, parsed, "--workspace"));
@@ -463,6 +512,10 @@ export function run(argv: string[], cwd = process.cwd()): number {
       const { report, fixedLine } = checkProject(cwd, checkOptions(flag, has));
       if (has("--json")) {
         console.log(JSON.stringify(report, null, 2));
+        return report.ok ? 0 : 1;
+      }
+      if (has("--github")) {
+        printAnnotations(report, flag("--env", ".env") as string);
         return report.ok ? 0 : 1;
       }
       printCheck(report, fixedLine);

@@ -22,6 +22,8 @@ export interface Issue {
   key: string;
   message: string;
   severity: "error" | "warning";
+  /** 1-based line in the env file, when the CLI can attribute one. */
+  line?: number;
 }
 
 const TRUE = new Set(["1", "true", "yes", "on"]);
