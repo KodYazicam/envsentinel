@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-16
+
+Baseline support for the secret scan, plus two security fixes that stop
+scanner blind spots from hiding committed credentials.
+
 ### Added
 
 - `scan --baseline <file>` and `--write-baseline <file>`: record the current
@@ -16,13 +21,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   count when a baseline is applied, `--sarif` only reports new leaks, `-`
   prints the baseline to stdout, and `baselineFromLeaks` / `applyBaseline` /
   `loadBaseline` / `scanTextWithFingerprints` are exported from the library.
-  ([#73](https://github.com/KodYazicam/envsentinel/issues/73))
+  ([#74](https://github.com/KodYazicam/envsentinel/pull/74), closes
+  [#73](https://github.com/KodYazicam/envsentinel/issues/73))
 - `check --github` prints GitHub Actions workflow commands instead of the
   human report: one `::error` / `::warning` annotation per issue with the env
   file and the assignment line (the last assignment for a duplicate), and a
   `::notice` per key appended by `--fix`. It works in `--workspace` mode with
   workspace-relative paths and is mutually exclusive with `--json`.
-  ([#75](https://github.com/KodYazicam/envsentinel/issues/75))
+  ([#76](https://github.com/KodYazicam/envsentinel/pull/76), closes
+  [#75](https://github.com/KodYazicam/envsentinel/issues/75))
 
 ### Security
 
@@ -30,11 +37,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`# OPENAI_API_KEY=...`) is reported instead of silently skipped. A leading
   `#` is stripped before the assignment key is inferred, and the
   `envsentinel-ignore` markers keep working inside comments.
-  ([#69](https://github.com/KodYazicam/envsentinel/issues/69))
+  ([#70](https://github.com/KodYazicam/envsentinel/pull/70), closes
+  [#69](https://github.com/KodYazicam/envsentinel/issues/69))
 - `init` no longer copies a comment block that contains a secret-shaped token
   or an assignment into the schema `description`, so a commented-out
   credential cannot end up in the committed `env.schema.json`.
-  ([#71](https://github.com/KodYazicam/envsentinel/issues/71))
+  ([#72](https://github.com/KodYazicam/envsentinel/pull/72), closes
+  [#71](https://github.com/KodYazicam/envsentinel/issues/71))
+
+### Pull requests
+
+- [#70 - fix: scan comment lines for secrets](https://github.com/KodYazicam/envsentinel/pull/70)
+- [#72 - fix: never copy a secret from a comment into the schema](https://github.com/KodYazicam/envsentinel/pull/72)
+- [#74 - feat: baseline support for scan](https://github.com/KodYazicam/envsentinel/pull/74)
+- [#76 - feat: GitHub Actions annotations for check](https://github.com/KodYazicam/envsentinel/pull/76)
+
+**Full changelog:** [v1.2.0...v1.3.0](https://github.com/KodYazicam/envsentinel/compare/v1.2.0...v1.3.0)
 
 ## [1.2.0] - 2026-12-16
 
