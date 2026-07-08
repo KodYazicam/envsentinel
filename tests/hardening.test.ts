@@ -68,6 +68,33 @@ describe("exampleFromSchema hardening", () => {
     expect(parsed.C).toBe("ok\nINJECTED_ENUM=1");
     expect(parsed.D).toBe("has # hash and space");
   });
+
+  it("generates an example that validates against its own schema", () => {
+    const schema = parseSchema({
+      fields: {
+        REQUIRED: { type: "string" },
+        OPTIONAL: { type: "string", required: false },
+        EMPTY_DEFAULT: { type: "string", default: "" },
+        REQUIRED_ENUM: { type: "enum", values: ["", "prod"] },
+        SECRET: { type: "string", secret: true },
+        OPTIONAL_SECRET: { type: "string", required: false, secret: true },
+      },
+    });
+    const example = exampleFromSchema(schema);
+    const parsed = parseEnv(example);
+
+    // check treats an empty value as missing, so required strings must not be empty.
+    expect(parsed.REQUIRED).toBe("change-me");
+    expect(parsed.OPTIONAL).toBe("");
+    expect(parsed.EMPTY_DEFAULT).toBe("change-me");
+    expect(parsed.REQUIRED_ENUM).toBe("prod");
+    expect(parsed.SECRET).toBe("change-me");
+    expect(parsed.OPTIONAL_SECRET).toBe("change-me");
+
+    const result = validateEnv(parsed, schema);
+    expect(result.issues).toEqual([]);
+    expect(result.ok).toBe(true);
+  });
 });
 
 describe("validateEnv value handling", () => {
