@@ -18,6 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fingerprint: its leaks now have the same shape as `scan --json` (`file`,
   `line`, `kind`, optional `key`).
 
+### Security
+
+- `init` drops a comment block that contains a URL with embedded credentials
+  (`scheme://user:password@host`) instead of copying it into the schema
+  `description`, where it would be committed.
+
 ## [1.3.0] - 2026-12-16
 
 Baseline support for the secret scan, plus two security fixes that stop
