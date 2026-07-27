@@ -127,3 +127,53 @@ describe("check --github --workspace annotations", () => {
     expect(result.out.join("\n")).toContain("::error title=envsentinel::pkg: schema not found");
   });
 });
+
+describe("scan --github annotations", () => {
+  const secret = ["sk-", "abcdefghijklmnopqrstuvwxyz123456"].join("");
+
+  it("annotates each leak with file, line, kind, and key", () => {
+    const dir = temp();
+    writeFileSync(join(dir, "leak.env"), `\nOPENAI_API_KEY=${secret}\n`);
+    const result = capture(() => run(["scan", "--github"], dir));
+    expect(result.code).toBe(1);
+    expect(result.out).toEqual([
+      "::error file=leak.env,line=2,title=envsentinel::openai-key (OPENAI_API_KEY)",
+    ]);
+    expect(result.err).toEqual([]);
+  });
+
+  it("prints nothing when the scan is clean", () => {
+    const dir = temp();
+    writeFileSync(join(dir, "safe.env"), "A=1\n");
+    const result = capture(() => run(["scan", "--github"], dir));
+    expect(result.code).toBe(0);
+    expect(result.out).toEqual([]);
+  });
+
+  it("escapes the file property", () => {
+    const dir = temp();
+    const name = "weird,file:name.env";
+    writeFileSync(join(dir, name), `TOKEN=${secret}\n`);
+    const result = capture(() => run(["scan", "--github"], dir));
+    expect(result.out.join("\n")).toContain("file=weird%2Cfile%3Aname.env,line=1");
+  });
+
+  it("rejects --github together with --json or --sarif", () => {
+    const dir = temp();
+    const json = capture(() => run(["scan", "--github", "--json"], dir));
+    expect(json.code).toBe(1);
+    expect(json.err.join("\n")).toContain("choose one of --json, --sarif, or --github");
+    const sarif = capture(() => run(["scan", "--github", "--sarif"], dir));
+    expect(sarif.code).toBe(1);
+    expect(sarif.err.join("\n")).toContain("choose one of --json, --sarif, or --github");
+  });
+
+  it("only annotates leaks that survive the baseline", () => {
+    const dir = temp();
+    writeFileSync(join(dir, "leak.env"), `TOKEN=${secret}\n`);
+    expect(capture(() => run(["scan", "--write-baseline", "base.json"], dir)).code).toBe(0);
+    const result = capture(() => run(["scan", "--github", "--baseline", "base.json"], dir));
+    expect(result.code).toBe(0);
+    expect(result.out).toEqual([]);
+  });
+});
