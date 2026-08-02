@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `scan --github` prints GitHub Actions annotations instead of the human
+  report: one `::error` per leak with the escaped file path, line, kind, and
+  variable name - never a value. It cannot be combined with `--json` or
+  `--sarif`, `--write-baseline` refuses it, and a `--baseline` still limits
+  the annotations to new findings.
+
 ### Fixed
 
 - A generated `.env.example` now validates against the schema that produced
