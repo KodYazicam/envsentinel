@@ -316,6 +316,28 @@ describe("cli command surface", () => {
     expect(report.leaks).toHaveLength(1);
   });
 
+  it("excludes files and directories from a scan, repeatably", () => {
+    const dir = mkdtempSync(join(tmpdir(), "envsentinel-cli-exclude-"));
+    mkdirSync(join(dir, "fixtures"), { recursive: true });
+    writeFileSync(join(dir, "keep.env"), "A=1\n");
+    writeFileSync(join(dir, "fixtures", "leak.env"), `TOKEN=${FAKE_OPENAI_KEY}\n`);
+    writeFileSync(join(dir, "skip.env"), `TOKEN=${FAKE_OPENAI_KEY}\n`);
+
+    const result = capture(() => run(["scan", "--json", "--exclude", "fixtures", "--exclude=skip.env"], dir));
+    expect(result.code).toBe(0);
+    const report = JSON.parse(result.out.join("\n"));
+    expect(report.leaks).toEqual([]);
+    expect(report.filesScanned).toBe(1);
+  });
+
+  it("reports an explicitly scanned file that is excluded", () => {
+    const dir = mkdtempSync(join(tmpdir(), "envsentinel-cli-exclude-file-"));
+    writeFileSync(join(dir, "leak.env"), `TOKEN=${FAKE_OPENAI_KEY}\n`);
+    const result = capture(() => run(["scan", "leak.env", "--exclude", "leak.env"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("scan target is excluded: leak.env");
+  });
+
   it("prints SARIF for scan --sarif with a quiet stderr", () => {
     const dir = project({ fields: {} });
     writeFileSync(join(dir, "leak.env"), `TOKEN=${FAKE_OPENAI_KEY}\n`);
