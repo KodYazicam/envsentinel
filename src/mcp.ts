@@ -102,6 +102,10 @@ export function createMcpServer(): McpServer {
           .optional()
           .describe("Scan this text instead of a directory. Cannot be combined with root."),
         root: rootSchema,
+        exclude: z
+          .array(z.string())
+          .optional()
+          .describe("Files or directories to skip while scanning a tree, relative to root. Default: none."),
         limit: z
           .number()
           .int()
