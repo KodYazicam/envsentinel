@@ -25,6 +25,22 @@ inputs:
     description: Do not fill missing keys from process.env
     required: false
     default: "false"
+  workspace:
+    description: Run check in every package listed in envsentinel.workspace.json
+    required: false
+    default: "false"
+  annotations:
+    description: Show check and scan problems as GitHub Actions annotations (--github)
+    required: false
+    default: "false"
+  exclude:
+    description: Newline-separated paths to skip while scanning (scan --exclude)
+    required: false
+    default: ""
+  baseline:
+    description: Baseline file for the scan; only findings not recorded there fail (scan --baseline)
+    required: false
+    default: ""
 runs:
   using: composite
   steps:
@@ -41,14 +57,29 @@ runs:
         ENV_FILE: ${{ inputs.env-file }}
         STRICT: ${{ inputs.strict }}
         STRICT_FILE: ${{ inputs.strict-file }}
+        WORKSPACE: ${{ inputs.workspace }}
+        ANNOTATIONS: ${{ inputs.annotations }}
       run: |
         extra=()
         if [ "$STRICT" = "true" ]; then extra+=(--strict); fi
         if [ "$STRICT_FILE" = "true" ]; then extra+=(--strict-file); fi
+        if [ "$WORKSPACE" = "true" ]; then extra+=(--workspace); fi
+        if [ "$ANNOTATIONS" = "true" ]; then extra+=(--github); fi
         schema_args=()
         if [ -n "$SCHEMA" ]; then schema_args+=(--schema "$SCHEMA"); fi
         node "${GITHUB_ACTION_PATH}/dist/cli.js" check "${schema_args[@]}" --env "$ENV_FILE" "${extra[@]}"
     - name: Scan secrets
       if: ${{ inputs.scan == 'true' }}
       shell: bash
-      run: node "${GITHUB_ACTION_PATH}/dist/cli.js" scan .
+      env:
+        EXCLUDE: ${{ inputs.exclude }}
+        BASELINE: ${{ inputs.baseline }}
+        ANNOTATIONS: ${{ inputs.annotations }}
+      run: |
+        extra=()
+        while IFS= read -r path; do
+          if [ -n "$path" ]; then extra+=(--exclude "$path"); fi
+        done <<< "$EXCLUDE"
+        if [ -n "$BASELINE" ]; then extra+=(--baseline "$BASELINE"); fi
+        if [ "$ANNOTATIONS" = "true" ]; then extra+=(--github); fi
+        node "${GITHUB_ACTION_PATH}/dist/cli.js" scan . "${extra[@]}"
