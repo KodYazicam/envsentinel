@@ -95,6 +95,29 @@ describe("standard JSON Schema import", () => {
     expect(schema.fields.KEY.secret).toBe(true);
   });
 
+  it("keeps the non-null members of a nullable enum", () => {
+    const schema = parseSchema({
+      type: "object",
+      properties: {
+        NODE_ENV: { type: ["string", "null"], enum: ["development", "test", null] },
+      },
+    });
+    expect(schema.fields.NODE_ENV).toMatchObject({
+      type: "enum",
+      values: ["development", "test"],
+    });
+    expect(validateEnv({ NODE_ENV: "test" }, schema).ok).toBe(true);
+  });
+
+  it("rejects an enum or const that is only null", () => {
+    expect(() => parseSchema({ type: "object", properties: { A: { enum: [null] } } })).toThrow(
+      /"enum" allows only null/,
+    );
+    expect(() => parseSchema({ type: "object", properties: { A: { const: null } } })).toThrow(
+      /"const" is null/,
+    );
+  });
+
   it("supports boolean property schemas", () => {
     const schema = parseSchema({
       type: "object",
