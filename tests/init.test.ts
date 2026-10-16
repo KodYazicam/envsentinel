@@ -56,6 +56,12 @@ HEX=0x10
     expect(schema.fields.HEX.type).toBe("string");
   });
 
+  it("keeps the first key of a file that starts with a UTF-8 BOM", () => {
+    const schema = schemaFromEnv("\uFEFFFIRST=1\nSECOND=two\n");
+    expect(Object.keys(schema.fields)).toEqual(["FIRST", "SECOND"]);
+    expect(schema.fields.FIRST.type).toBe("number");
+  });
+
   it("marks secret-looking string keys and never copies a value", () => {
     const schema = schemaFromEnv(
       "API_TOKEN=super-secret-value\nDATABASE_URL=postgres://u:p@h/db\nPUBLIC_NAME=ok\nEMPTY_SECRET=\n",
@@ -137,6 +143,8 @@ describe("defaultSchemaName", () => {
     expect(defaultSchemaName(dir)).toBeUndefined();
     writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "demo-api" }));
     expect(defaultSchemaName(dir)).toBe("demo-api");
+    writeFileSync(join(dir, "package.json"), `\uFEFF${JSON.stringify({ name: "bom-api" })}`);
+    expect(defaultSchemaName(dir)).toBe("bom-api");
     writeFileSync(join(dir, "package.json"), "{broken");
     expect(defaultSchemaName(dir)).toBeUndefined();
   });
