@@ -224,7 +224,7 @@ A standard [JSON Schema](https://json-schema.org) (Draft 2020-12) is accepted an
 
 ```bash
 envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json | --github]
-envsentinel scan [dir | -] [--exclude path]... [--staged] [--json | --sarif | --github] [--baseline file | --write-baseline file]
+envsentinel scan [dir | -] [--exclude path]... [--staged | --since ref] [--json | --sarif | --github] [--baseline file | --write-baseline file]
 envsentinel example [--schema file] [-o | --out .env.example] [--check]
 envsentinel types [--schema file] [-o | --out env.d.ts] [--check]
 envsentinel diff [--example .env.example] [--env .env] [--json] [--workspace]
@@ -247,6 +247,7 @@ Default env file: `.env`.
 | `--sarif` | `scan` prints a SARIF 2.1.0 log instead (for GitHub code scanning); cannot be combined with `--json` |
 | `--exclude` | `scan` skips a file or directory (resolved from the current directory); repeat the flag for more paths |
 | `--staged` | `scan` reads the content staged in git (the index) instead of the working tree, for a pre-commit hook; cannot be combined with a target |
+| `--since` | `scan` reads only the working-tree files that differ from a git ref; cannot be combined with `--staged` or a target |
 | `--baseline` | `scan` suppresses the findings recorded in a baseline file (same file, kind, and line fingerprint); only new findings fail the run |
 | `--write-baseline` | `scan` records the current findings into a baseline file instead of reporting them; `-` prints it to stdout |
 | `--check` | `example` / `types` verify that the output file is current instead of writing it (exit 1 when stale or missing) |
@@ -342,6 +343,14 @@ exec npx @kodyazicam/envsentinel scan --staged
 ```
 
 Outside a git repository - or without `git` installed - it fails with a clear error instead of pretending the scan was clean.
+
+`scan --since <ref>` covers the other half: it scans only the working-tree files that differ from a git ref, so a pull request job checks what the branch touched instead of the whole tree:
+
+```bash
+envsentinel scan --since origin/main
+```
+
+Committed, staged, and unstaged changes are all included (`git diff <ref>`), untracked and deleted files are not, and paths are reported relative to the current directory. The built-in skip list, `--exclude`, every output format, and baselines keep working. It cannot be combined with `--staged` or a positional target, and a ref that does not resolve fails with a clear error.
 
 A known false positive can be suppressed in place, in any comment syntax: `envsentinel-ignore` on the line, `envsentinel-ignore-next-line` on its own line above, or `envsentinel-ignore-file` anywhere in the file (usually the top). The markers are exact, case-sensitive words, and they stay visible in review diffs:
 
