@@ -2,15 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { stripBom } from "./project.js";
 import { parseEnvEntries } from "./parse.js";
-import { scanText } from "./scan.js";
+import { looksLikeSecretKey, scanText } from "./scan.js";
 import { coerce, type EnvSchema, type FieldSchema } from "./schema.js";
-
-/**
- * Key-name heuristic for fields that usually hold credentials. Only the name
- * is inspected: values are never read into the schema.
- */
-const SECRET_KEY =
-  /(?:^|_)(?:SECRET|TOKEN|PASSWORD|PASSWD|PWD|PASSPHRASE|CREDENTIALS?|AUTH|DSN|SALT|SIGNING|ENCRYPTION)(?:_|$)|(?:API|PRIVATE|ACCESS|SECRET|ENCRYPTION)_?KEY/i;
 
 /** Plain decimal numbers; `0x10` and `Infinity` stay strings. */
 const DECIMAL = /^-?(?:\d+|\d*\.\d+)(?:[eE][+-]?\d+)?$/;
@@ -30,7 +23,8 @@ function accepts(value: string, field: FieldSchema): boolean {
  * up in a schema that gets committed.
  */
 export function inferField(key: string, value: string, description?: string): FieldSchema {
-  const secret = SECRET_KEY.test(key);
+  // Only the name is inspected: values are never read into the schema.
+  const secret = looksLikeSecretKey(key);
   if (value === "") {
     return {
       type: "string",
