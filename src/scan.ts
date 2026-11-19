@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { parseEnvEntries } from "./parse.js";
 
 export interface Leak {
   file: string;
@@ -145,15 +146,69 @@ function isEnvKey(key: string): boolean {
   return true;
 }
 
-function assignmentKey(line: string): string | undefined {
-  let trimmed = line.trimStart();
-  // A commented-out assignment (`# TOKEN=...`) is still a leak; keep the key.
-  if (trimmed.startsWith("#")) trimmed = trimmed.slice(1).trimStart();
-  const cleaned = /^export\s/.test(trimmed) ? trimmed.slice(6).trimStart() : trimmed;
-  const equals = cleaned.indexOf("=");
-  if (equals <= 0) return undefined;
-  const key = cleaned.slice(0, equals).trim();
-  return isEnvKey(key) ? key : undefined;
+/**
+ * The key and parsed value of an assignment line, with the same rules as the
+ * env parser (`export`, quotes, inline comments). A commented-out assignment
+ * (`# TOKEN=...`) still counts: it is committed to git like any other line.
+ */
+function assignmentParts(line: string): { key: string; value: string } | undefined {
+  let trimmed = line.trim();
+  if (trimmed.startsWith("#")) trimmed = trimmed.slice(1).trim();
+  const entry = parseEnvEntries(trimmed)[0];
+  if (!entry || !isEnvKey(entry.key)) return undefined;
+  return { key: entry.key, value: entry.value };
+}
+
+/**
+ * Key-name heuristic for fields that usually hold credentials. Shared with
+ * `init`, which marks the same names as secret.
+ */
+const SECRET_KEY =
+  /(?:^|_)(?:SECRET|TOKEN|PASSWORD|PASSWD|PWD|PASSPHRASE|CREDENTIALS?|AUTH|DSN|SALT|SIGNING|ENCRYPTION)(?:_|$)|(?:API|PRIVATE|ACCESS|SECRET|ENCRYPTION)_?KEY/i;
+
+export function looksLikeSecretKey(key: string): boolean {
+  return SECRET_KEY.test(key);
+}
+
+/**
+ * Shannon entropy in bits per character. A provider-shaped token is caught by
+ * its pattern; this is the fallback for the random-looking value of an unknown
+ * provider.
+ */
+function shannonEntropy(value: string): number {
+  const counts = new Map<string, number>();
+  for (const char of value) counts.set(char, (counts.get(char) ?? 0) + 1);
+  let entropy = 0;
+  for (const count of counts.values()) {
+    const p = count / value.length;
+    entropy -= p * Math.log2(p);
+  }
+  return entropy;
+}
+
+/** Shortest value worth guessing about; real tokens are longer. */
+const ENTROPY_MIN_LENGTH = 20;
+/** One threshold for every alphabet: random hex sits near 4.0. */
+const ENTROPY_THRESHOLD = 3.6;
+
+/**
+ * Whether a value assigned to a credential-looking key looks like an actual
+ * secret rather than a placeholder, documentation, or filler. Deliberately
+ * conservative: it is a heuristic, not a vault.
+ */
+export function looksHighEntropy(value: string): boolean {
+  if (value.length < ENTROPY_MIN_LENGTH) return false;
+  // A path is a reference to a secret, not the secret: PRIVATE_KEY=id_rsa.pem
+  // must not be reported as a leaked value.
+  if (/^(?:[A-Za-z]:[\\/]|\/|\.{1,2}[\\/]|~[\\/])/.test(value)) return false;
+  const lower = value.toLowerCase();
+  if (/^[$<{]/.test(value)) return false; // $NAME, ${NAME}, <your-key>, {value}
+  if (/(?:change|example|sample|placeholder|dummy|fake|test|your|todo|fixme|secret|password|token)/.test(lower)) {
+    return false;
+  }
+  if (/abcdefghij|0123456789|9876543210/.test(lower)) return false;
+  if (new Set(value).size < 8) return false;
+  return shannonEntropy(value) >= ENTROPY_THRESHOLD;
 }
 
 export function shouldScanFile(file: string): boolean {
@@ -181,12 +236,21 @@ export function shouldSkipDir(name: string): boolean {
   return SKIP_DIRS.has(name);
 }
 
-export function scanText(file: string, source: string): Leak[] {
-  return scanTextWithFingerprints(file, source);
+export interface ScanOptions {
+  /** Also flag high-entropy values assigned to credential-looking keys. */
+  entropy?: boolean;
+}
+
+export function scanText(file: string, source: string, options: ScanOptions = {}): Leak[] {
+  return scanTextWithFingerprints(file, source, options);
 }
 
 /** `scanText` plus the line fingerprint used to match baselines. */
-export function scanTextWithFingerprints(file: string, source: string): FingerprintedLeak[] {
+export function scanTextWithFingerprints(
+  file: string,
+  source: string,
+  options: ScanOptions = {},
+): FingerprintedLeak[] {
   if (!shouldScanFile(file)) return [];
   const lines = source.split(/\r?\n/);
   // A file-level marker anywhere wins; the usual place is the top of a fixture
@@ -206,11 +270,27 @@ export function scanTextWithFingerprints(file: string, source: string): Fingerpr
       continue;
     }
     if (directive === "line") continue;
-    const key = assignmentKey(line);
+    const parts = assignmentParts(line);
+    const key = parts?.key;
+    let known = false;
     for (const { kind, regex } of SECRET_VALUE) {
       regex.lastIndex = 0;
       if (regex.test(line)) {
+        known = true;
         leaks.push({ file, line: i + 1, kind, key, fingerprint: lineFingerprint(line) });
+      }
+    }
+    // The fallback only runs when no provider pattern already explained the
+    // line, so one value never produces two findings.
+    if (options.entropy && !known) {
+      if (parts && looksLikeSecretKey(parts.key) && looksHighEntropy(parts.value)) {
+        leaks.push({
+          file,
+          line: i + 1,
+          kind: "high-entropy-string",
+          key: parts.key,
+          fingerprint: lineFingerprint(line),
+        });
       }
     }
   }
