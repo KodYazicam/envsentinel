@@ -519,3 +519,29 @@ describe("parseSchema", () => {
     expect(() => parseSchema({ fields: { X: { type: "nope" } } })).toThrow(/unknown type/);
   });
 });
+
+describe("pattern fields", () => {
+  it("validates the raw value against the pattern before coercion", () => {
+    const parsed = parseSchema({
+      fields: {
+        SLUG: { type: "string", pattern: "^[a-z0-9-]+$" },
+        PORT: { type: "number", pattern: "^\\d+$" },
+      },
+    });
+    expect(validateEnv({ SLUG: "api-v2", PORT: "3000" }, parsed).ok).toBe(true);
+    const bad = validateEnv({ SLUG: "API v2", PORT: "30.5" }, parsed);
+    expect(bad.ok).toBe(false);
+    expect(bad.issues.map((issue) => issue.message)).toEqual([
+      "does not match pattern ^[a-z0-9-]+$",
+      "does not match pattern ^\\d+$",
+    ]);
+  });
+
+  it("rejects an invalid regex, a non-string pattern, and a mismatching default", () => {
+    expect(() => parseSchema({ fields: { X: { type: "string", pattern: "(" } } })).toThrow(/invalid "pattern"/);
+    expect(() => parseSchema({ fields: { X: { type: "string", pattern: 5 } } })).toThrow(/"pattern" must be a string/);
+    expect(() =>
+      parseSchema({ fields: { X: { type: "string", pattern: "^a+$", default: "b" } } }),
+    ).toThrow(/invalid default/);
+  });
+});
