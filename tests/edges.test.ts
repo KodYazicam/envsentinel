@@ -40,6 +40,11 @@ describe("project loading", () => {
     expect(() => loadSchema(dir)).toThrow(/env\.schema\.json: invalid JSON/);
   });
 
+  it("reports unreadable schema paths separately from invalid JSON", () => {
+    const dir = temp("project-dir-schema");
+    expect(() => loadSchema(dir, ".")).toThrow(/cannot read schema/);
+  });
+
   it("returns an empty map for a missing env file", () => {
     const dir = temp("project-env");
     expect(loadEnvFile(dir, ".env")).toEqual({});
