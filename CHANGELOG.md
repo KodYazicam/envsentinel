@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- `scan` now inspects comment lines, so a commented-out secret
+  (`# OPENAI_API_KEY=...`) is reported instead of silently skipped. A leading
+  `#` is stripped before the assignment key is inferred, and the
+  `envsentinel-ignore` markers keep working inside comments.
+  ([#69](https://github.com/KodYazicam/envsentinel/issues/69))
+
 ## [1.2.0] - 2026-12-16
 
 ### Added
