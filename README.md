@@ -309,6 +309,12 @@ With `--fix`, missing keys that declare a `default` are appended to the env file
 envsentinel scan . --sarif > envsentinel.sarif
 ```
 
+A known false positive can be suppressed in place, in any comment syntax: `envsentinel-ignore` on the line, `envsentinel-ignore-next-line` on its own line above, or `envsentinel-ignore-file` anywhere in the file (usually the top). The markers are exact, case-sensitive words, and they stay visible in review diffs:
+
+```bash
+DEMO_TOKEN=not-a-real-token # envsentinel-ignore
+```
+
 ## GitHub Action
 
 ```yaml
