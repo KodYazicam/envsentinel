@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `envsentinel-ignore-next-line` above it, or `envsentinel-ignore-file` for the
   whole file. The markers are exact, case-sensitive words and work in any
   comment syntax, in the CLI, SARIF/JSON output, and the MCP tool.
+- Secret scan coverage for Google OAuth client secrets (`GOCSPX-`), Supabase
+  personal access tokens (`sbp_`), and Groq, Perplexity, OpenRouter, Pulumi,
+  New Relic, and Postman keys, plus the remaining Slack `xox` token families
+  (`xoxe`, `xoxc`, `xoxd`). Each pattern has a positive and a negative fixture.
 
 ## [1.1.0] - 2026-12-16
 
