@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The recursive scan covers more text formats (shell, Go, Rust, Java, Kotlin,
+  Ruby, PHP, C#, Swift, Terraform/HCL, SQL, TOML, INI, properties, XML, `.pem` /
+  `.key` / `.crt`, ...) and extensionless credential files (`Dockerfile`,
+  `.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`, `.htpasswd`, `.pgpass`,
+  `id_rsa`, `credentials`, `kubeconfig`, ...). The policy is one exported
+  helper, `isScannableFile`, and the skip list still wins.
 - Standard JSON Schema (Draft 2020-12) import. A schema without a `fields`
   map is auto-detected (a `json-schema.org` `$schema`, or `properties` at an
   object root) and converted to envsentinel fields: types, `format`
