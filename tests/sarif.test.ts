@@ -54,6 +54,24 @@ describe("sarifFromLeaks", () => {
     expect(uri).toBe("src/windows.env");
   });
 
+  it("percent-encodes characters that would break the URI reference", () => {
+    const uri = (file: string) =>
+      sarifFromLeaks([{ file, line: 1, kind: "openai-key" }]).runs[0].results[0].locations[0]
+        .physicalLocation.artifactLocation.uri;
+    expect(uri("src/my file.env")).toBe("src/my%20file.env");
+    expect(uri("src/a#b.env")).toBe("src/a%23b.env");
+    expect(uri("src/a?b.env")).toBe("src/a%3Fb.env");
+    expect(uri("src/100%.env")).toBe("src/100%25.env");
+    expect(uri("src/üñïçødé.env")).toBe("src/%C3%BC%C3%B1%C3%AF%C3%A7%C3%B8d%C3%A9.env");
+  });
+
+  it("encodes a lone surrogate instead of throwing", () => {
+    const log = sarifFromLeaks([{ file: "bad\uD800.env", line: 1, kind: "openai-key" }]);
+    expect(log.runs[0].results[0].locations[0].physicalLocation.artifactLocation.uri).toBe(
+      "bad%EF%BF%BD.env",
+    );
+  });
+
   it("returns an empty result list for a clean scan", () => {
     const log = sarifFromLeaks([]);
     expect(log.runs[0].tool.driver.rules).toEqual([]);
