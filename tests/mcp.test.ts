@@ -99,3 +99,83 @@ describe("envsentinel mcp tools", () => {
     expect(typeof server.close).toBe("function");
   });
 });
+
+describe("envsentinel mcp tool edges", () => {
+  it("fills missing keys from process.env only when strictFile is false", () => {
+    const root = mkdtempSync(join(tmpdir(), "envsentinel-mcp-os-"));
+    const key = "ENVSENTINEL_EDGE_FROM_OS";
+    writeFileSync(
+      join(root, "env.schema.json"),
+      JSON.stringify({ fields: { [key]: { type: "string", required: true } } }),
+    );
+    writeFileSync(join(root, ".env"), "");
+    const previous = process.env[key];
+    process.env[key] = "from-os";
+    try {
+      expect(validateEnvironment({ root }).ok).toBe(false);
+      expect(validateEnvironment({ root, strictFile: true }).ok).toBe(false);
+      expect(validateEnvironment({ root, strictFile: false }).ok).toBe(true);
+    } finally {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    }
+  });
+
+  it("turns --strict unknown keys into an error issue", () => {
+    const root = fixture();
+    writeFileSync(
+      join(root, ".env"),
+      "PORT=4000\nDATABASE_URL=https://db.local\nUNKNOWN=1\n",
+    );
+
+    const result = validateEnvironment({ root, strict: true });
+    expect(result.ok).toBe(false);
+    expect(result.issues.some((issue) => issue.key === "--strict")).toBe(true);
+  });
+
+  it("loads an explicit schema path", () => {
+    const root = mkdtempSync(join(tmpdir(), "envsentinel-mcp-schema-"));
+    writeFileSync(
+      join(root, "custom.schema.json"),
+      JSON.stringify({ fields: { A: { type: "string", required: false } } }),
+    );
+
+    const result = validateEnvironment({ root, schema: "custom.schema.json" });
+    expect(result.schema).toBe("custom.schema.json");
+    expect(result.ok).toBe(true);
+    expect(generateExample({ root, schema: "custom.schema.json" }).schema).toBe("custom.schema.json");
+  });
+
+  it("throws when no schema exists", () => {
+    const root = mkdtempSync(join(tmpdir(), "envsentinel-mcp-noschema-"));
+    expect(() => validateEnvironment({ root })).toThrow(/schema not found/);
+  });
+
+  it("truncates scan results at the limit but reports the full count", () => {
+    const secret = ["sk-", "abcdefghijklmnopqrstuvwxyz123456"].join("");
+    const text = `A=${secret}\nB=${secret}\nC=${secret}\n`;
+
+    const limited = scanSecrets({ text, limit: 2 });
+    expect(limited.count).toBe(3);
+    expect(limited.truncated).toBe(true);
+    expect(limited.leaks).toHaveLength(2);
+
+    expect(scanSecrets({ text, limit: 0 }).leaks).toHaveLength(1);
+  });
+
+  it("throws when the example file is missing", () => {
+    const root = mkdtempSync(join(tmpdir(), "envsentinel-mcp-diff-"));
+    expect(() => diffEnv({ root })).toThrow(/missing \.env\.example/);
+  });
+
+  it("reports extra keys but keeps ok true when nothing is missing", () => {
+    const root = mkdtempSync(join(tmpdir(), "envsentinel-mcp-extra-"));
+    writeFileSync(join(root, ".env.example"), "A=1\nB=2\n");
+    writeFileSync(join(root, ".env"), "A=1\nB=2\nC=3\n");
+
+    const result = diffEnv({ root });
+    expect(result.ok).toBe(true);
+    expect(result.missing).toEqual([]);
+    expect(result.extra).toEqual(["C"]);
+  });
+});
