@@ -20,7 +20,7 @@
 `envsentinel` is the missing linter for environment variables. Point it at `env.schema.json` and it will:
 
 - **check** — coerce and validate `.env`, optionally filling gaps from `process.env`
-- **scan** — find AWS / GitHub / OpenAI / Anthropic / Stripe / Slack / Google / Telegram / npm / PEM secrets (skips `.env.example` and lockfiles)
+- **scan** — find AWS / GitHub / GitLab / OpenAI / Anthropic / Stripe / Slack / Google / Telegram / npm / Hugging Face / DigitalOcean / SendGrid / Shopify / Square / Linear / PEM secrets (skips `.env.example` and lockfiles)
 - **example** — generate `.env.example` (postgres URLs get `postgres://…`, not `https://example.com`)
 - **types** — generate `env.d.ts` (`Env` plus `ProcessEnv` string fields)
 - **diff** — compare `.env` against `.env.example` (the classic “works on my machine” bug)
@@ -158,7 +158,7 @@ The MCP command is optional: normal CLI and library use does not load the SDK. T
 | `string` | as-is | empty / `change-me` if `secret` |
 | `number` | `Number`, must be finite | `0` |
 | `boolean` | `true/false/1/0/yes/no/on/off` | `false` |
-| `url` | absolute URL with an allowed scheme (`https`, `postgres`, `redis`, `mysql`, `mongodb`, `amqp`, `sqlite`) | `postgres://…` when the key/description looks like a database |
+| `url` | absolute URL with an allowed scheme (`https`, `postgres`, `redis`, `mysql`, `mongodb`, `amqp`, `sqlite`) | provider-aware: `postgres://…`, `https://api.github.com`, `https://project.supabase.co`, … |
 | `email` | simple `a@b.c` | `dev@example.com` |
 | `enum` | must be in `values` | first value |
 | `json` | `JSON.parse` | `{}` |

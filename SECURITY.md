@@ -4,7 +4,7 @@ envsentinel reads `.env` files and source on the local machine. It never uploads
 
 ## What `scan` is
 
-`scan` is a **linter**, not a secret-management product. It looks for well-known token shapes (AWS, GitHub, OpenAI, Anthropic, Stripe, Slack, PEM). It will miss entropy-only secrets and custom formats. Do not treat a green `scan` as “no secrets in git.”
+`scan` is a **linter**, not a secret-management product. It looks for well-known token shapes (AWS, GitHub, GitLab, OpenAI, Anthropic, Stripe, Slack, Google, Telegram, npm, Hugging Face, DigitalOcean, SendGrid, Shopify, Square, Linear, PEM). It will miss entropy-only secrets and custom formats. Do not treat a green `scan` as “no secrets in git.”
 
 `scan` prints **file:line and kind only**. It does not print the secret.
 

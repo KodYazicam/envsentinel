@@ -104,7 +104,18 @@ describe("scan helpers", () => {
   });
 
   it("skips known build and vendor directories", () => {
-    for (const dir of ["node_modules", ".git", "dist", "coverage", ".venv", "vendor"]) {
+    for (const dir of [
+      "node_modules",
+      ".git",
+      "dist",
+      "out",
+      "target",
+      "coverage",
+      ".svelte-kit",
+      "bower_components",
+      ".venv",
+      "vendor",
+    ]) {
       expect(shouldSkipDir(dir)).toBe(true);
     }
     expect(shouldSkipDir("src")).toBe(false);

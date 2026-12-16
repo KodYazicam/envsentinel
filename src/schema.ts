@@ -266,19 +266,28 @@ export function typesFromSchema(schema: EnvSchema): string {
 
 function placeholderFor(key: string, field: FieldSchema): string {
   const blob = `${key} ${field.description ?? ""}`.toLowerCase();
-  if (field.type === "url" && /postgres|database|db_url|mongo|mysql|redis/.test(blob)) {
-    if (blob.includes("mongo")) return "mongodb://localhost:27017/app";
-    if (blob.includes("redis")) return "redis://localhost:6379";
-    if (blob.includes("mysql")) return "mysql://user:pass@localhost:3306/app";
-    return "postgres://user:pass@localhost:5432/app";
+  if (field.type === "url") {
+    // Most specific service first, then generic database names.
+    if (/mongo/.test(blob)) return "mongodb://localhost:27017/app";
+    if (/mysql|mariadb/.test(blob)) return "mysql://user:pass@localhost:3306/app";
+    if (/redis/.test(blob)) return "redis://localhost:6379";
+    if (/postgres|pgsql|database|db_url/.test(blob)) return "postgres://user:pass@localhost:5432/app";
+    if (/supabase/.test(blob)) return "https://project.supabase.co";
+    if (/sentry/.test(blob)) return "https://public-key@o0.ingest.sentry.io/0";
+    if (/github/.test(blob)) return "https://api.github.com";
+    if (/gitlab/.test(blob)) return "https://gitlab.com";
+    if (/openai/.test(blob)) return "https://api.openai.com/v1";
+    if (/anthropic/.test(blob)) return "https://api.anthropic.com";
+    if (/stripe/.test(blob)) return "https://api.stripe.com";
+    if (/slack/.test(blob)) return "https://slack.com/api";
+    if (/discord/.test(blob)) return "https://discord.com/api";
+    return "https://example.com";
   }
   switch (field.type) {
     case "boolean":
       return "false";
     case "number":
       return "0";
-    case "url":
-      return "https://example.com";
     case "email":
       return "dev@example.com";
     case "enum":
