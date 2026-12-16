@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { parseEnv, type EnvMap } from "./parse.js";
+import { parseEnvEntries, type EnvEntry, type EnvMap } from "./parse.js";
 import { parseSchema, type EnvSchema } from "./schema.js";
 import { isScannableFile, shouldSkipDir } from "./scan.js";
 
@@ -55,16 +55,23 @@ export function loadSchema(cwd: string, explicit?: string): LoadedSchema {
   );
 }
 
-export function loadEnvFile(cwd: string, name: string): EnvMap {
+export function loadEnvEntries(cwd: string, name: string): EnvEntry[] {
   const path = resolve(cwd, name);
-  if (!existsSync(path)) return {};
+  if (!existsSync(path)) return [];
   let content: string;
   try {
     content = readFileSync(path, "utf8");
   } catch (error) {
     throw new Error(`${name}: cannot read env file (${(error as Error).message})`);
   }
-  return parseEnv(content);
+  return parseEnvEntries(content);
+}
+
+export function loadEnvFile(cwd: string, name: string): EnvMap {
+  const out: EnvMap = {};
+  // A later assignment for the same key wins.
+  for (const entry of loadEnvEntries(cwd, name)) out[entry.key] = entry.value;
+  return out;
 }
 
 export function walkScanFiles(dir: string, acc: string[] = []): string[] {

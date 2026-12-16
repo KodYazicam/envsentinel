@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
-import { parseEnv } from "./parse.js";
-import { loadEnvFile, loadSchema, readTextFile, walkScanFiles } from "./project.js";
+import { duplicateKeys, parseEnv } from "./parse.js";
+import { loadEnvEntries, loadSchema, readTextFile, walkScanFiles } from "./project.js";
 import {
   exampleFromSchema,
   typesFromSchema,
@@ -72,7 +72,9 @@ export function validateEnvironment(input: ValidateEnvInput = {}): ValidateEnvOu
   const root = resolve(input.root ?? process.cwd());
   const loaded = loadSchema(root, input.schema);
   const envName = input.env ?? ".env";
-  const fileEnv = loadEnvFile(root, envName);
+  const entries = loadEnvEntries(root, envName);
+  const fileEnv: Record<string, string> = {};
+  for (const entry of entries) fileEnv[entry.key] = entry.value;
   const merged: Record<string, string | undefined> = { ...fileEnv };
   if (!(input.strictFile ?? true)) {
     for (const key of Object.keys(loaded.schema.fields)) {
@@ -83,14 +85,23 @@ export function validateEnvironment(input: ValidateEnvInput = {}): ValidateEnvOu
   }
 
   const result = validateEnv(merged, loaded.schema);
-  const unknown = result.issues.filter((issue) => issue.severity === "warning");
-  const strictFailed = (input.strict ?? false) && unknown.length > 0;
+  const duplicates: Issue[] = duplicateKeys(entries).map(({ key, count }) => ({
+    key,
+    message: `duplicate assignment (${count} occurrences; the last one wins)`,
+    severity: "warning",
+  }));
+  const warnings = [
+    ...result.issues.filter((issue) => issue.severity === "warning"),
+    ...duplicates,
+  ];
+  const strictFailed = (input.strict ?? false) && warnings.length > 0;
   const issues: Issue[] = strictFailed
     ? [
         ...result.issues,
-        { key: "--strict", message: "unknown keys are not allowed", severity: "error" },
+        ...duplicates,
+        { key: "--strict", message: "warnings are not allowed", severity: "error" },
       ]
-    : result.issues;
+    : [...result.issues, ...duplicates];
 
   return {
     ok: result.ok && !strictFailed,

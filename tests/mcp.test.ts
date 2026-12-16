@@ -141,6 +141,20 @@ describe("envsentinel mcp tool edges", () => {
     expect(result.issues.some((issue) => issue.key === "--strict")).toBe(true);
   });
 
+  it("reports duplicate assignments and escalates them under strict", () => {
+    const root = mkdtempSync(join(tmpdir(), "envsentinel-mcp-duplicate-"));
+    writeFileSync(join(root, "env.schema.json"), JSON.stringify({ fields: { A: { type: "number" } } }));
+    writeFileSync(join(root, ".env"), "A=1\nA=2\n");
+
+    const result = validateEnvironment({ root });
+    expect(result.ok).toBe(true);
+    expect(result.issues.some((issue) => issue.key === "A" && issue.severity === "warning")).toBe(true);
+
+    const strict = validateEnvironment({ root, strict: true });
+    expect(strict.ok).toBe(false);
+    expect(strict.issues.some((issue) => issue.key === "--strict")).toBe(true);
+  });
+
   it("loads an explicit schema path", () => {
     const root = mkdtempSync(join(tmpdir(), "envsentinel-mcp-schema-"));
     writeFileSync(
