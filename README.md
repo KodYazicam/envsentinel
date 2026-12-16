@@ -168,9 +168,11 @@ The MCP command is optional: normal CLI and library use does not load the SDK. T
 Field flags:
 
 - `required` — default **true**. Set `false` to allow missing keys.
-- `default` — used when the key is absent or empty.
+- `default` — used when the key is absent or empty. It must be a string that coerces for the field type.
 - `secret` — placeholder becomes `change-me`.
 - `description` — comment above the example line. `*/` in descriptions cannot break generated TS comments.
+
+Field metadata is validated when the schema loads: `required` and `secret` must be booleans, `default` and `description` must be strings, `values` is only allowed on `enum` fields, and enum values must be unique strings. Generated `.env.example` lines are escaped, so a newline in a name, description, default, or enum value cannot add an assignment.
 
 ## CLI
 
