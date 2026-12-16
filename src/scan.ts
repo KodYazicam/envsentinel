@@ -123,7 +123,7 @@ function isEnvKey(key: string): boolean {
 
 function assignmentKey(line: string): string | undefined {
   const trimmed = line.trimStart();
-  const cleaned = trimmed.startsWith("export ") ? trimmed.slice(7).trimStart() : trimmed;
+  const cleaned = /^export\s/.test(trimmed) ? trimmed.slice(6).trimStart() : trimmed;
   const equals = cleaned.indexOf("=");
   if (equals <= 0) return undefined;
   const key = cleaned.slice(0, equals).trim();

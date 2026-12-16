@@ -101,6 +101,10 @@ function convertProperty(
   source: string,
 ): FieldSchema {
   const label = `field ${key}`;
+  // Draft 2020-12 allows boolean schemas: `true` accepts anything (an env
+  // value is still a string), `false` accepts nothing.
+  if (raw === true) return { type: "string", required };
+  if (raw === false) fail(source, `${label}: boolean schema "false" allows no value`);
   if (!isRecord(raw)) fail(source, `${label} must be an object`);
   const property = raw as Record<string, unknown>;
   rejectUnsupported(property, source, label);
