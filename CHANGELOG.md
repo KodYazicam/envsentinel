@@ -66,6 +66,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Value flags accept the `--flag=value` form (`--schema=env.json`, `-o=env.d.ts`);
+  an empty value reports `missing value for <flag>`.
+- A schema file saved with a UTF-8 BOM now loads, and schema JSON errors no
+  longer echo file content (which can contain secret-looking defaults).
+- `example` / `types` write failures and `diff` read failures are prefixed with
+  the path instead of a raw `ENOENT` / `EISDIR` message.
+- `scan` rejects FIFOs, sockets, and devices instead of possibly blocking
+  forever, and an unreadable explicitly named target is an error instead of a
+  clean scan. Recursive scans only collect regular files, in a stable order.
 - `scan --json` no longer writes the human `secret file:line kind` lines to
   stderr; it prints exactly one JSON object.
 - A missing scan target reports `scan target not found: <path>` instead of a
