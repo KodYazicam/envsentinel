@@ -54,9 +54,32 @@ function ruleFor(kind: string): SarifRule {
   };
 }
 
-/** SARIF wants URI references with forward slashes on every platform. */
+/**
+ * SARIF wants URI references with forward slashes on every platform, and the
+ * path must stay a valid URI reference: a space, `#`, `?`, `%`, or a non-ASCII
+ * character in a file name would otherwise break (or truncate) it for GitHub
+ * code scanning. Encode each segment, keep the `/` separators.
+ */
 function artifactUri(file: string): string {
-  return file.replaceAll("\\", "/");
+  return file
+    .replaceAll("\\", "/")
+    .split("/")
+    .map((segment) => encodeSegment(segment))
+    .join("/");
+}
+
+function encodeSegment(segment: string): string {
+  try {
+    return encodeURIComponent(segment);
+  } catch {
+    // A lone surrogate (possible in a hand-built API string, not in a real
+    // file name) cannot be percent-encoded; encode it as U+FFFD instead.
+    const wellFormed = segment.replace(
+      /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,
+      "\uFFFD",
+    );
+    return encodeURIComponent(wellFormed);
+  }
 }
 
 export function sarifFromLeaks(leaks: Leak[], version?: string): SarifLog {
