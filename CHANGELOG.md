@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A generated `.env.example` now validates against the schema that produced
+  it: a required plain string field gets the `change-me` placeholder instead
+  of an empty value (which `check` reports as missing), an empty `default`
+  counts as no default when generating, and an enum prefers its first
+  non-empty value.
+
 ## [1.3.0] - 2026-12-16
 
 Baseline support for the secret scan, plus two security fixes that stop
