@@ -62,4 +62,5 @@ jobs:
         uses: ./
         with:
           env-file: .env.example
-          scan: false
+          annotations: true
+          exclude: assets
