@@ -169,7 +169,7 @@ The MCP command is optional: normal CLI and library use does not load the SDK. T
 
 | Type | Coercion | Example placeholder |
 | --- | --- | --- |
-| `string` | as-is | empty / `change-me` if `secret` |
+| `string` | as-is | `change-me` when required or `secret`, otherwise empty |
 | `number` | `Number`, must be finite | `0` |
 | `boolean` | `true/false/1/0/yes/no/on/off` | `false` |
 | `url` | absolute URL with an allowed scheme (`https`, `postgres`, `redis`, `mysql`, `mongodb`, `amqp`, `sqlite`) | provider-aware: `postgres://…`, `https://api.github.com`, `https://project.supabase.co`, … |
