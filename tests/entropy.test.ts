@@ -39,6 +39,11 @@ describe("entropy heuristic", () => {
       `API_KEY=abcdefghijklmnopqrstuvwxyz012345`,
       `NAME=${RANDOM}`,
       `DESCRIPTION=${RANDOM}`,
+      // A path is a reference to a secret, not the secret itself.
+      `PRIVATE_KEY=/home/dev/.ssh/id_rsa`,
+      `TOKEN_PATH=${["C:", "keys", "server.pem"].join("\\")}`,
+      `AUTH_SECRET_FILE=./config/credentials.json`,
+      `API_KEY=~/secrets/production.json`,
     ];
     for (const line of lines) {
       expect(scanText("app.env", `${line}\n`, { entropy: true }), line).toEqual([]);
