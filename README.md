@@ -282,7 +282,7 @@ envsentinel types --workspace
 envsentinel diff --workspace
 ```
 
-Options apply to each package and resolve relative to that package (so `--schema custom.json` means `<package>/custom.json`). Human output prefixes each package with `# apps/api`. A package that cannot load is reported and the remaining packages still run; the exit code is 1 if any package fails. `check --workspace --json` prints a single document:
+Options apply to each package and resolve relative to that package (so `--schema custom.json` means `<package>/custom.json`). Human output prefixes each package with `# apps/api`. `example` / `types` write one file per package, so `-o -` (print to stdout) is refused with `--workspace` instead of concatenating several files. A package that cannot load is reported and the remaining packages still run; the exit code is 1 if any package fails. `check --workspace --json` prints a single document:
 
 ```json
 { "ok": false, "packages": [{ "package": "apps/api", "ok": true, "env": ".env", "variables": 2, "issues": [] }] }
