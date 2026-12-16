@@ -224,7 +224,7 @@ A standard [JSON Schema](https://json-schema.org) (Draft 2020-12) is accepted an
 
 ```bash
 envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json | --github]
-envsentinel scan [dir] [--exclude path]... [--staged] [--json | --sarif | --github] [--baseline file | --write-baseline file]
+envsentinel scan [dir | -] [--exclude path]... [--staged] [--json | --sarif | --github] [--baseline file | --write-baseline file]
 envsentinel example [--schema file] [-o | --out .env.example] [--check]
 envsentinel types [--schema file] [-o | --out env.d.ts] [--check]
 envsentinel diff [--example .env.example] [--env .env] [--json] [--workspace]
@@ -330,6 +330,8 @@ envsentinel scan . --exclude fixtures --exclude generated/
 ```
 
 The MCP `scan_secrets` tool accepts the same idea as an `exclude` array of paths relative to its root.
+
+`scan -` reads stdin instead of a file, for piped content (`git show HEAD~1:.env | envsentinel scan -`, a pre-receive hook, or a CI step that already has the text). Findings are reported as `<stdin>`, every output format and baselines keep working, and it cannot be combined with `--staged` or `--exclude` (there is no path to select or skip). A real file named `-` is still reachable as `./-`.
 
 `scan --staged` reads what is actually about to be committed: the index content of every added, copied, modified, or renamed file, not the working tree. An unstaged edit cannot hide a staged secret (or invent one), untracked files are ignored, and the skip list, `--exclude`, every output format, and baselines apply as usual. It is meant for a pre-commit hook:
 
