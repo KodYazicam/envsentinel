@@ -245,7 +245,7 @@ Default env file: `.env`.
 | `--json` | `check` / `scan` print one machine-readable JSON object instead of the human report |
 | `--sarif` | `scan` prints a SARIF 2.1.0 log instead (for GitHub code scanning); cannot be combined with `--json` |
 | `--workspace` | `check` / `example` / `types` / `diff` run in every package of `envsentinel.workspace.json` |
-| `-o, --out` | Output path for `example` / `types` / `init` (default `.env.example` / `env.d.ts` / `env.schema.json`) |
+| `-o, --out` | Output path for `example` / `types` / `init` (default `.env.example` / `env.d.ts` / `env.schema.json`); `-` prints to stdout |
 | `--force` | `init` replaces an existing schema file |
 
 Every value flag also accepts the `--flag=value` form, for example `--schema=env.schema.json` or `-o=env.d.ts`. Unknown options and unexpected positional arguments are errors, and `--` ends option parsing so a path that starts with `-` can still be scanned:
