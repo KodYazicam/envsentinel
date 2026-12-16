@@ -5,6 +5,69 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] - 2026-12-16
+
+Five features and a parser fix: scanning can read stdin, limit itself to the
+files changed since a git ref, or add an opt-in entropy heuristic; the schema
+language gains `pattern`; the scanner knows fifteen more provider families;
+and a UTF-8 BOM no longer hides the first variable of an env file.
+
+### Added
+
+- `scan -` reads stdin (UTF-8) and reports findings as `<stdin>`, for piped
+  content in hooks and CI. Every output format and baseline works,
+  `--staged` and `--exclude` are refused, and a real file named `-` is still
+  reachable as `./-`.
+  ([#106](https://github.com/KodYazicam/envsentinel/pull/106), closes
+  [#100](https://github.com/KodYazicam/envsentinel/issues/100))
+- `scan --since <ref>` scans only the working-tree files that differ from a
+  git ref (`git diff <ref>`): committed, staged, and unstaged changes are
+  included, untracked and deleted files are not, and an unknown ref, a
+  missing git, or a non-repository directory fails with a clear message.
+  ([#107](https://github.com/KodYazicam/envsentinel/pull/107), closes
+  [#101](https://github.com/KodYazicam/envsentinel/issues/101))
+- `scan --entropy` adds an opt-in heuristic for unknown providers: long,
+  high-entropy values assigned to credential-looking keys are reported as
+  `high-entropy-string`, while placeholders, `$VAR` references, paths,
+  filler, and lines already matched by a provider pattern are skipped. The
+  key heuristic is shared with `init`, and the MCP `scan_secrets` tool
+  accepts an `entropy` boolean.
+  ([#108](https://github.com/KodYazicam/envsentinel/pull/108), closes
+  [#102](https://github.com/KodYazicam/envsentinel/issues/102))
+- Schema fields accept `pattern`, a regular expression checked against the
+  raw value before coercion (so it works for every field type). An invalid
+  regex, a non-string pattern, or a `default` that does not match fails when
+  the schema loads, and the error never echoes the value. JSON Schema
+  `pattern` is imported for string-typed properties.
+  ([#109](https://github.com/KodYazicam/envsentinel/pull/109), closes
+  [#103](https://github.com/KodYazicam/envsentinel/issues/103))
+- Fifteen more provider families in the secret scan: Notion, Airtable,
+  Sentry, Sonar, Databricks, Replicate, Mailchimp, Brevo, PlanetScale,
+  Docker Hub, RubyGems, PyPI, Twilio, Plaid, and Firebase Cloud Messaging,
+  plus the remaining Shopify token prefixes. Every pattern has a positive
+  and a negative fixture.
+  ([#110](https://github.com/KodYazicam/envsentinel/pull/110), closes
+  [#104](https://github.com/KodYazicam/envsentinel/issues/104))
+
+### Fixed
+
+- A UTF-8 BOM at the start of an env file no longer hides its first
+  variable: the parser drops it for every caller (`check`, `diff`, `init`,
+  MCP), and `init` reads a BOM-prefixed `package.json` too.
+  ([#105](https://github.com/KodYazicam/envsentinel/pull/105), closes
+  [#99](https://github.com/KodYazicam/envsentinel/issues/99))
+
+### Pull requests
+
+- [#105 - fix(parse): keep the first key of a BOM-prefixed env file](https://github.com/KodYazicam/envsentinel/pull/105)
+- [#106 - feat(scan): read stdin with scan -](https://github.com/KodYazicam/envsentinel/pull/106)
+- [#107 - feat(scan): scan only files changed since a git ref (--since)](https://github.com/KodYazicam/envsentinel/pull/107)
+- [#108 - feat(scan): opt-in entropy detection for unknown secrets (--entropy)](https://github.com/KodYazicam/envsentinel/pull/108)
+- [#109 - feat(schema): pattern constraint for fields (and JSON Schema import)](https://github.com/KodYazicam/envsentinel/pull/109)
+- [#110 - feat(scan): cover more provider token families](https://github.com/KodYazicam/envsentinel/pull/110)
+
+**Full changelog:** [v1.5.0...v1.6.0](https://github.com/KodYazicam/envsentinel/compare/v1.5.0...v1.6.0)
+
 ## [1.5.0] - 2026-12-16
 
 Six changes close the gap between the CLI, the GitHub Action, and the MCP
