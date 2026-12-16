@@ -98,6 +98,12 @@ BAD
     expect(parseEnv('A="abc\\')).toEqual({ A: '"abc\\' });
   });
 
+  it("strips a leading UTF-8 BOM instead of losing the first key", () => {
+    const env = parseEnv("\uFEFFAPI_URL=https://example.com\nPORT=3000\n");
+    expect(env).toEqual({ API_URL: "https://example.com", PORT: "3000" });
+    expect(parseEnv("\uFEFF")).toEqual({});
+  });
+
   it("reports duplicate keys while keeping the last value", () => {
     const source = "A=1\nB=2\nA=3\nC=4\nA=5\n";
     expect(parseEnv(source)).toEqual({ A: "5", B: "2", C: "4" });
@@ -405,6 +411,24 @@ describe("cli", () => {
     expect(readFileSync(join(dir, "env.d.ts"), "utf8")).toContain("export interface Env");
     writeFileSync(join(dir, "leak.env"), `TOKEN=${FAKE_OPENAI_KEY}\n`);
     expect(run(["scan"], dir)).toBe(1);
+  });
+
+  it("checks an env file that starts with a UTF-8 BOM", () => {
+    const dir = mkdtempSync(join(tmpdir(), "envsentinel-bom-"));
+    writeFileSync(
+      join(dir, "env.schema.json"),
+      JSON.stringify({ fields: { FIRST: { type: "string" }, SECOND: { type: "number" } } }),
+    );
+    writeFileSync(join(dir, ".env"), "\uFEFFFIRST=ok\nSECOND=2\n");
+    const logs: string[] = [];
+    const origLog = console.log;
+    console.log = (msg?: unknown) => logs.push(String(msg ?? ""));
+    try {
+      expect(run(["check", "--strict-file"], dir)).toBe(0);
+    } finally {
+      console.log = origLog;
+    }
+    expect(logs.join("\n")).toContain("ok  2 variables");
   });
 
   it("rejects a broken schema and --strict unknown keys", () => {
