@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { duplicateKeys, ownValue, parseEnv, setOwn } from "./parse.js";
-import { loadEnvEntries, loadSchema, readTextFile, walkScanFiles } from "./project.js";
+import { isExcludedPath, loadEnvEntries, loadSchema, readTextFile, walkScanFiles } from "./project.js";
 import {
   exampleFromSchema,
   typesFromSchema,
@@ -37,6 +37,8 @@ export interface GeneratedOutput {
 export interface ScanSecretsInput {
   root?: string;
   text?: string;
+  /** Files or directories to skip, relative to root. */
+  exclude?: string[];
   limit?: number;
 }
 
@@ -165,9 +167,11 @@ export function scanSecrets(input: ScanSecretsInput = {}): ScanSecretsOutput {
   if (!existsSync(root)) throw new Error(`scan root not found: ${root}`);
   if (!statSync(root).isDirectory()) throw new Error(`scan root is not a directory: ${root}`);
   const files = walkScanFiles(root);
+  const excludes = (input.exclude ?? []).map((path) => resolve(root, path));
   const leaks: Leak[] = [];
   let scannedFiles = 0;
   for (const file of files) {
+    if (isExcludedPath(file, excludes)) continue;
     let source: string;
     try {
       source = readFileSync(file, "utf8");

@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { parseEnvEntries, type EnvEntry, type EnvMap } from "./parse.js";
 import { parseSchema, type EnvSchema } from "./schema.js";
 import { isScannableFile, shouldSkipDir } from "./scan.js";
@@ -72,6 +72,19 @@ export function loadEnvFile(cwd: string, name: string): EnvMap {
   return Object.fromEntries(
     loadEnvEntries(cwd, name).map((entry) => [entry.key, entry.value]),
   );
+}
+
+/**
+ * Whether a path is an excluded path or inside an excluded directory. Both
+ * sides are resolved first, so relative and absolute spellings agree.
+ */
+export function isExcludedPath(file: string, excludes: string[]): boolean {
+  const abs = resolve(file);
+  return excludes.some((exclude) => {
+    const dir = resolve(exclude);
+    const prefix = dir.endsWith(sep) ? dir : `${dir}${sep}`;
+    return abs === dir || abs.startsWith(prefix);
+  });
 }
 
 export function walkScanFiles(dir: string, acc: string[] = []): string[] {
