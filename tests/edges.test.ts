@@ -252,10 +252,11 @@ describe("scan helpers", () => {
     expect(scanText(".env", `export\tTABBED=${secret}\n`)[0]?.key).toBe("TABBED");
   });
 
-  it("omits the key for non-env assignments", () => {
+  it("attributes the key of a structured assignment", () => {
     const secret = ["sk-", "abcdefghijklmnopqrstuvwxyz123456"].join("");
-    expect(scanText("config.json", `{"token": "${secret}"}\n`)[0]?.key).toBeUndefined();
-    expect(scanText("config.json", `bad-key=${secret}\n`)[0]?.key).toBeUndefined();
+    expect(scanText("config.json", `{"token": "${secret}"}\n`)[0]?.key).toBe("token");
+    expect(scanText("config.json", `db.password = "${secret}"\n`)[0]?.key).toBe("db.password");
+    expect(scanText("config.json", `"${secret}"\n`)[0]?.key).toBeUndefined();
   });
 });
 

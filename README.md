@@ -328,7 +328,7 @@ With `--github`, each leak becomes a GitHub Actions annotation (`::error file=..
 envsentinel scan . --github
 ```
 
-`--entropy` adds a heuristic on top of the provider patterns: a long value (20+ characters) with high Shannon entropy assigned to a credential-looking key (`*_KEY`, `TOKEN`, `SECRET`, `PASSWORD`, ...) is reported as `high-entropy-string`, even when no provider pattern knows its format. It is off by default because it guesses: obvious placeholders, `$VAR` references, repeated filler, and sequential strings are skipped, and a line already matched by a provider pattern is not reported twice. Adopt it with a baseline in a repository that has legitimate random-looking values:
+`--entropy` adds a heuristic on top of the provider patterns: a long value (20+ characters) with high Shannon entropy assigned to a credential-looking key (`*_KEY`, `TOKEN`, `SECRET`, `PASSWORD`, ...) is reported as `high-entropy-string`, even when no provider pattern knows its format. Assignments are read from `.env` lines and from structured lines (`"key": "value"`, `key: value`, `key = value`), so JSON, YAML, and TOML configs are covered too. It is off by default because it guesses: obvious placeholders, `$VAR` references, repeated filler, and sequential strings are skipped, and a line already matched by a provider pattern is not reported twice. Adopt it with a baseline in a repository that has legitimate random-looking values:
 
 ```bash
 envsentinel scan . --entropy
