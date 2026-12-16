@@ -10,7 +10,22 @@ export {
   type EnvType,
   type Issue,
 } from "./schema.js";
-export { scanText, diffExample, shouldScanFile, shouldSkipDir, type Leak } from "./scan.js";
+export {
+  scanText,
+  scanTextWithFingerprints,
+  diffExample,
+  shouldScanFile,
+  shouldSkipDir,
+  type Leak,
+  type FingerprintedLeak,
+} from "./scan.js";
+export {
+  baselineFromLeaks,
+  applyBaseline,
+  loadBaseline,
+  type Baseline,
+  type BaselineEntry,
+} from "./baseline.js";
 export { sarifFromLeaks, type SarifLog } from "./sarif.js";
 export { schemaFromEnv, inferField } from "./init.js";
 export { run as runCli } from "./cli.js";

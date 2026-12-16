@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `scan --baseline <file>` and `--write-baseline <file>`: record the current
+  findings once (file, kind, optional key, and a SHA-256 fingerprint of the
+  matching line - never the value) and then fail only on new ones. A moved
+  line still matches, a changed secret does not. `--json` adds a `baselined`
+  count when a baseline is applied, `--sarif` only reports new leaks, `-`
+  prints the baseline to stdout, and `baselineFromLeaks` / `applyBaseline` /
+  `loadBaseline` / `scanTextWithFingerprints` are exported from the library.
+  ([#73](https://github.com/KodYazicam/envsentinel/issues/73))
+
 ### Security
 
 - `scan` now inspects comment lines, so a commented-out secret
