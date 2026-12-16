@@ -88,6 +88,16 @@ const SCAN_EXTENSIONS = new Set([
   "vue", "svelte", "astro", "pem", "key", "crt", "cer", "gradle", "groovy",
   "lua", "pl", "r", "dart", "ex", "exs", "erl", "hs", "clj", "cljs",
   "coffee",
+  // Notebooks, structured logs, and infrastructure state often embed values.
+  "ipynb", "jsonl", "ndjson", "tfstate", "hjson", "plist",
+  // More text formats an assignment or a credential can hide in.
+  "http", "rest", "graphql", "gql", "proto", "nix", "cmake", "mk", "sbt",
+  "csv", "tsv", "html", "htm", "erb", "ejs", "hbs", "mustache", "jinja", "j2",
+  "twig", "prisma", "sol", "zig", "nim", "jl", "rkt", "ml", "fs", "vb",
+  "h", "hpp", "c", "cc", "cpp", "cxx", "m", "mm", "xaml",
+  "csproj", "fsproj", "vbproj", "sln",
+  // Extension-style credential files: app.secret, gh.token, prod.credentials.
+  "secret", "secrets", "credentials", "passwd",
 ]);
 
 /** Files that commonly hold credentials without having an extension. */
@@ -106,12 +116,37 @@ const SCAN_FILENAMES = new Set([
   ".pgpass",
   ".my.cnf",
   ".flaskenv",
+  ".vault-token",
+  ".terraformrc",
+  ".babelrc",
+  ".eslintrc",
+  ".prettierrc",
+  ".stylelintrc",
+  ".swcrc",
+  ".yamllint",
   "credentials",
   "kubeconfig",
   "id_rsa",
   "id_dsa",
   "id_ecdsa",
   "id_ed25519",
+  "id_ed25519_sk",
+  "id_ecdsa_sk",
+  "Justfile",
+  "justfile",
+  "Rakefile",
+  "Gemfile",
+  "Pipfile",
+  "Brewfile",
+  "Podfile",
+  "Fastfile",
+  "Appfile",
+  "Berksfile",
+  "Earthfile",
+  "Tiltfile",
+  "Caddyfile",
+  "go.mod",
+  "go.work",
 ]);
 
 /** Whether a file name is worth reading during a recursive secret scan. */
@@ -147,6 +182,23 @@ const SKIP_DIRS = new Set([
   "storybook-static",
   ".turbo",
   ".cache",
+  // Other VCS metadata and package-manager/tool caches: generated content,
+  // never the project's own source.
+  ".hg",
+  ".svn",
+  ".yarn",
+  ".pnpm-store",
+  ".gradle",
+  ".tox",
+  ".mypy_cache",
+  ".pytest_cache",
+  ".ruff_cache",
+  ".nyc_output",
+  ".webpack",
+  ".rollup.cache",
+  ".vite",
+  ".docusaurus",
+  ".serverless",
 ]);
 
 function isEnvKey(key: string): boolean {

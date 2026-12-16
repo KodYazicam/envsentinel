@@ -171,6 +171,14 @@ describe("scan helpers", () => {
       ".env.production",
       "settings.toml",
       "config.properties",
+      "notebook.ipynb",
+      "events.jsonl",
+      "terraform.tfstate",
+      "go.mod",
+      "Gemfile",
+      ".vault-token",
+      "prod.credentials",
+      "query.graphql",
     ]) {
       expect(isScannableFile(name)).toBe(true);
     }
@@ -215,6 +223,12 @@ describe("scan helpers", () => {
       "bower_components",
       ".venv",
       "vendor",
+      ".hg",
+      ".svn",
+      ".yarn",
+      ".pnpm-store",
+      ".gradle",
+      ".pytest_cache",
     ]) {
       expect(shouldSkipDir(dir)).toBe(true);
     }
