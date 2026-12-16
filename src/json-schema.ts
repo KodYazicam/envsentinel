@@ -1,0 +1,210 @@
+import type { EnvType, FieldSchema } from "./schema.js";
+
+/**
+ * Import the useful subset of a standard JSON Schema (Draft 2020-12) document
+ * into the envsentinel field model.
+ *
+ * Structural keywords that would change *which* fields exist ($ref, allOf,
+ * anyOf, oneOf, ...) are rejected instead of silently producing a partial
+ * schema. Pure validation keywords (pattern, minLength, ...) are not enforced
+ * by envsentinel and are documented as ignored.
+ */
+
+const UNSUPPORTED = [
+  "$ref",
+  "allOf",
+  "anyOf",
+  "oneOf",
+  "not",
+  "if",
+  "then",
+  "else",
+  "patternProperties",
+  "dependentSchemas",
+  "dependentRequired",
+  "propertyNames",
+  "unevaluatedProperties",
+] as const;
+
+function fail(source: string, message: string): never {
+  throw new Error(`${source}: ${message}`);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function typeNames(type: unknown): string[] | undefined {
+  if (typeof type === "string") return [type];
+  if (Array.isArray(type) && type.every((item) => typeof item === "string")) {
+    return type as string[];
+  }
+  return undefined;
+}
+
+function hasObjectType(type: unknown): boolean {
+  const names = typeNames(type);
+  return names === undefined || names.includes("object");
+}
+
+export function isJsonSchema(raw: unknown): boolean {
+  if (!isRecord(raw) || raw.fields !== undefined) return false;
+  const declared = raw.$schema;
+  if (typeof declared === "string" && declared.includes("json-schema.org")) return true;
+  return raw.properties !== undefined && hasObjectType(raw.type);
+}
+
+function rejectUnsupported(node: Record<string, unknown>, source: string, label: string): void {
+  for (const keyword of UNSUPPORTED) {
+    if (node[keyword] !== undefined) {
+      fail(source, `${label}: "${keyword}" is not supported; envsentinel schemas describe flat fields`);
+    }
+  }
+}
+
+function enumValue(value: unknown, source: string, label: string): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  return fail(source, `${label}: enum values must be strings, numbers, or booleans`);
+}
+
+function enumFrom(property: Record<string, unknown>, source: string, label: string): string[] | undefined {
+  if (property.enum !== undefined) {
+    if (!Array.isArray(property.enum) || property.enum.length === 0) {
+      fail(source, `${label}: "enum" must be a non-empty array`);
+    }
+    return property.enum.map((value) => enumValue(value, source, label));
+  }
+  if (property.const !== undefined) {
+    return [enumValue(property.const, source, label)];
+  }
+  return undefined;
+}
+
+function defaultValue(value: unknown, source: string, label: string): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (isRecord(value) || Array.isArray(value)) return JSON.stringify(value);
+  return fail(source, `${label}: default must be a string, number, boolean, object, or array`);
+}
+
+function formatType(format: unknown): EnvType {
+  if (format === "email") return "email";
+  if (format === "uri" || format === "url" || format === "iri") return "url";
+  return "string";
+}
+
+function convertProperty(
+  key: string,
+  raw: unknown,
+  required: boolean,
+  source: string,
+): FieldSchema {
+  const label = `field ${key}`;
+  if (!isRecord(raw)) fail(source, `${label} must be an object`);
+  const property = raw as Record<string, unknown>;
+  rejectUnsupported(property, source, label);
+
+  if (property.type !== undefined && typeNames(property.type) === undefined) {
+    fail(source, `${label}: "type" must be a string or an array of strings`);
+  }
+  const declaredTypes = (typeNames(property.type) ?? []).filter((name) => name !== "null");
+  if (property.type !== undefined && declaredTypes.length === 0) {
+    fail(source, `${label}: "null" is not an environment variable type`);
+  }
+  if (declaredTypes.length > 1) {
+    fail(source, `${label}: multiple types are not supported (${declaredTypes.join(", ")})`);
+  }
+  const declared = declaredTypes[0];
+
+  const values = enumFrom(property, source, label);
+  let type: EnvType;
+  if (values) {
+    type = "enum";
+  } else if (declared === undefined) {
+    type = property.properties !== undefined || property.items !== undefined ? "json" : "string";
+  } else {
+    switch (declared) {
+      case "string":
+        type = formatType(property.format);
+        break;
+      case "number":
+      case "integer":
+        type = "number";
+        break;
+      case "boolean":
+        type = "boolean";
+        break;
+      case "object":
+      case "array":
+        type = "json";
+        break;
+      default:
+        fail(source, `${label}: unsupported type "${declared}"`);
+    }
+  }
+
+  const description =
+    typeof property.description === "string"
+      ? property.description
+      : typeof property.title === "string"
+        ? property.title
+        : undefined;
+
+  let secret: boolean | undefined;
+  if (property.writeOnly === true) secret = true;
+  const extension = property["x-envsentinel"];
+  if (isRecord(extension) && extension.secret === true) secret = true;
+
+  return {
+    type,
+    required,
+    default: property.default === undefined || property.default === null
+      ? undefined
+      : defaultValue(property.default, source, label),
+    values,
+    secret,
+    description,
+  };
+}
+
+export function convertJsonSchema(raw: unknown, source: string): { name?: string; fields: Record<string, FieldSchema> } {
+  if (!isRecord(raw)) fail(source, "expected a JSON Schema object");
+  const data = raw as Record<string, unknown>;
+  if (!hasObjectType(data.type)) {
+    fail(source, `expected "type": "object" at the root`);
+  }
+  rejectUnsupported(data, source, "root");
+
+  const propertiesRaw = data.properties;
+  if (propertiesRaw !== undefined && !isRecord(propertiesRaw)) {
+    fail(source, `"properties" must be an object`);
+  }
+  const properties = (propertiesRaw ?? {}) as Record<string, unknown>;
+
+  let required: string[] = [];
+  if (data.required !== undefined) {
+    if (!Array.isArray(data.required) || data.required.some((item) => typeof item !== "string")) {
+      fail(source, `"required" must be an array of strings`);
+    }
+    required = data.required as string[];
+  }
+  for (const key of required) {
+    if (!(key in properties)) {
+      fail(source, `"required" names "${key}", but it is not in "properties"`);
+    }
+  }
+
+  const fields: Record<string, FieldSchema> = {};
+  for (const [key, value] of Object.entries(properties)) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
+      fail(source, `invalid field name "${key}"`);
+    }
+    fields[key] = convertProperty(key, value, required.includes(key), source);
+  }
+
+  return {
+    name: typeof data.title === "string" ? data.title : undefined,
+    fields,
+  };
+}

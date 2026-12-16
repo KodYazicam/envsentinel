@@ -1,3 +1,4 @@
+import { convertJsonSchema, isJsonSchema } from "./json-schema.js";
 import { formatEnvValue } from "./parse.js";
 
 export type EnvType = "string" | "number" | "boolean" | "url" | "email" | "enum" | "json";
@@ -50,6 +51,9 @@ function isEmail(value: string): boolean {
 }
 
 export function parseSchema(raw: unknown, source = "schema"): EnvSchema {
+  // A standard JSON Schema has no "fields" map. Convert it first and then run
+  // the result through the same validation as a native envsentinel schema.
+  if (isJsonSchema(raw)) raw = convertJsonSchema(raw, source);
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     throw new Error(`${source}: expected a JSON object with a "fields" map`);
   }

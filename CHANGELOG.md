@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Standard JSON Schema (Draft 2020-12) import. A schema without a `fields`
+  map is auto-detected (a `json-schema.org` `$schema`, or `properties` at an
+  object root) and converted to envsentinel fields: types, `format`
+  email/uri/url, `enum`/`const`, object/array as `json`, `required`,
+  `default`, `description`/`title`, `writeOnly`, and `x-envsentinel.secret`.
+  Structural keywords (`$ref`, composition, ...) are rejected; other
+  assertions are documented as not enforced.
 - `check --fix`: appends missing keys that declare a `default` to the env file
   (creating it if needed) before validating. Existing lines and keys are kept,
   values are escaped, and only key names are reported. `--json` includes a
