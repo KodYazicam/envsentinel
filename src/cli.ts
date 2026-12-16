@@ -50,9 +50,9 @@ check:
 
 scan:
   Walks source-like files and reports AWS / GitHub / GitLab / OpenAI /
-  OpenRouter / Anthropic / Groq / Perplexity / Stripe / Slack / Google /
-  Telegram / npm / Hugging Face / DigitalOcean / SendGrid / Shopify / Square /
-  Linear / Supabase / Pulumi / New Relic / Postman / PEM shapes. Skips
+  OpenRouter / Anthropic / Groq / Perplexity / Stripe / Slack / Discord /
+  Google / Telegram / npm / Hugging Face / DigitalOcean / SendGrid / Shopify /
+  Square / Linear / Supabase / Pulumi / New Relic / Postman / PEM shapes. Skips
   node_modules, .git, dist, .venv, vendor, lockfiles, and .env.example.
   --exclude skips another file or directory (resolved from the current
   directory; repeat the flag for more paths).
