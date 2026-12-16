@@ -55,9 +55,11 @@ function isEnvKey(key: string): boolean {
 }
 
 function assignmentKey(line: string): string | undefined {
-  const equals = line.indexOf("=");
+  const trimmed = line.trimStart();
+  const cleaned = trimmed.startsWith("export ") ? trimmed.slice(7).trimStart() : trimmed;
+  const equals = cleaned.indexOf("=");
   if (equals <= 0) return undefined;
-  const key = line.slice(0, equals).trim();
+  const key = cleaned.slice(0, equals).trim();
   return isEnvKey(key) ? key : undefined;
 }
 

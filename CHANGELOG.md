@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Added positive and negative fixtures for every secret pattern.
 - Secret fixtures in the scanner tests are now assembled at runtime.
+- Added in-memory MCP protocol tests that exercise every registered tool and
+  error path, and raised the coverage gates to 85% statements / 80% branches /
+  85% functions / 85% lines.
 - `parseSchema` now validates field metadata (`required`, `secret`, `default`,
   `values`, `description`) and rejects defaults that do not coerce for their
   type. `values` is only accepted on enum fields, and duplicate enum values are
@@ -40,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A flag without a value (`--schema`, `--env`, `-o`, ...) reports
   `missing value for <flag>` instead of silently using the default.
 - `envsentinel <command> --help` prints help instead of running the command.
+- Secret scan metadata now recognises `export KEY=value` and reports `KEY`.
 
 ### Security
 

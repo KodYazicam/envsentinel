@@ -1,0 +1,128 @@
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { invokedDirectly } from "../src/main.js";
+import { loadEnvFile, loadSchema, walkScanFiles } from "../src/project.js";
+import { scanText, shouldScanFile, shouldSkipDir } from "../src/scan.js";
+import { packageVersion } from "../src/version.js";
+
+function temp(prefix: string): string {
+  return mkdtempSync(join(tmpdir(), `envsentinel-${prefix}-`));
+}
+
+describe("project loading", () => {
+  it("prefers env.schema.json and falls back to envsentinel.schema.json", () => {
+    const dir = temp("project");
+    writeFileSync(join(dir, "envsentinel.schema.json"), JSON.stringify({ name: "fallback", fields: {} }));
+    expect(loadSchema(dir).schema.name).toBe("fallback");
+
+    writeFileSync(join(dir, "env.schema.json"), JSON.stringify({ name: "primary", fields: {} }));
+    expect(loadSchema(dir).schema.name).toBe("primary");
+  });
+
+  it("loads an explicit schema and returns its absolute path", () => {
+    const dir = temp("project-explicit");
+    writeFileSync(join(dir, "custom.json"), JSON.stringify({ fields: { A: { type: "string" } } }));
+
+    const loaded = loadSchema(dir, "custom.json");
+    expect(loaded.path).toBe(join(dir, "custom.json"));
+    expect(loaded.schema.fields.A.type).toBe("string");
+  });
+
+  it("throws a helpful error when no schema exists", () => {
+    expect(() => loadSchema(temp("project-missing"))).toThrow(/schema not found/);
+  });
+
+  it("names the file when the schema JSON is broken", () => {
+    const dir = temp("project-broken");
+    writeFileSync(join(dir, "env.schema.json"), "{oops");
+    expect(() => loadSchema(dir)).toThrow(/env\.schema\.json: invalid JSON/);
+  });
+
+  it("returns an empty map for a missing env file", () => {
+    const dir = temp("project-env");
+    expect(loadEnvFile(dir, ".env")).toEqual({});
+    writeFileSync(join(dir, ".env"), "A=1\n");
+    expect(loadEnvFile(dir, ".env")).toEqual({ A: "1" });
+  });
+});
+
+describe("walkScanFiles", () => {
+  it("collects supported extensions and skips ignored directories", () => {
+    const root = temp("walk");
+    mkdirSync(join(root, "src"));
+    mkdirSync(join(root, "node_modules"));
+    writeFileSync(join(root, "a.env"), "");
+    writeFileSync(join(root, ".env.local"), "");
+    writeFileSync(join(root, "src", "b.ts"), "");
+    writeFileSync(join(root, "src", "c.md"), "");
+    writeFileSync(join(root, "src", "d.txt"), "");
+    writeFileSync(join(root, "node_modules", "e.js"), "");
+
+    expect(walkScanFiles(root).sort()).toEqual(
+      [join(root, "a.env"), join(root, ".env.local"), join(root, "src", "b.ts"), join(root, "src", "c.md")].sort(),
+    );
+  });
+
+  it("returns the accumulator for an unreadable directory", () => {
+    expect(walkScanFiles(join(temp("walk-missing"), "nope"))).toEqual([]);
+  });
+});
+
+describe("scan helpers", () => {
+  it("skips documented placeholder and lock files", () => {
+    for (const file of [
+      ".env.example",
+      "sub/.env.sample",
+      ".env.template",
+      "package-lock.json",
+      "pnpm-lock.yaml",
+      "yarn.lock",
+      "Cargo.lock",
+      "go.sum",
+      "C:\\repo\\package-lock.json",
+    ]) {
+      expect(shouldScanFile(file)).toBe(false);
+    }
+    expect(shouldScanFile(".env")).toBe(true);
+    expect(shouldScanFile("src/app.ts")).toBe(true);
+  });
+
+  it("skips known build and vendor directories", () => {
+    for (const dir of ["node_modules", ".git", "dist", "coverage", ".venv", "vendor"]) {
+      expect(shouldSkipDir(dir)).toBe(true);
+    }
+    expect(shouldSkipDir("src")).toBe(false);
+  });
+
+  it("ignores comment-only lines", () => {
+    const secret = ["sk-", "abcdefghijklmnopqrstuvwxyz123456"].join("");
+    expect(scanText(".env", `# TOKEN=${secret}\n`)).toEqual([]);
+  });
+
+  it("keeps the assignment key for export lines", () => {
+    const secret = ["sk-", "abcdefghijklmnopqrstuvwxyz123456"].join("");
+    const leaks = scanText(".env", `export TOKEN=${secret}\n`);
+    expect(leaks[0]?.kind).toBe("openai-key");
+    expect(leaks[0]?.key).toBe("TOKEN");
+  });
+
+  it("omits the key for non-env assignments", () => {
+    const secret = ["sk-", "abcdefghijklmnopqrstuvwxyz123456"].join("");
+    expect(scanText("config.json", `{"token": "${secret}"}\n`)[0]?.key).toBeUndefined();
+    expect(scanText("config.json", `bad-key=${secret}\n`)[0]?.key).toBeUndefined();
+  });
+});
+
+describe("entrypoint and version", () => {
+  it("returns false when the module url cannot be resolved", () => {
+    expect(invokedDirectly("not a url")).toBe(false);
+  });
+
+  it("reads the package version and falls back for a missing package.json", () => {
+    const pkg = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8")) as { version: string };
+    expect(packageVersion()).toBe(pkg.version);
+    expect(packageVersion("file:///definitely/not/here/version.js")).toBe("1.0.0");
+  });
+});
