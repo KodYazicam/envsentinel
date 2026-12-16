@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `example` and `types` accept `-o -` (or `--out -`) to print their output to
   stdout instead of creating a file named `-`, matching `init`. The `wrote`
   line is suppressed when nothing is written.
+- `example --check` and `types --check` verify that the generated file is
+  current instead of writing it: exit 0 when it matches, 1 when it is stale or
+  missing, and a clear error when it cannot be read. This repository's CI now
+  uses it instead of a temp-file diff.
 - Secret scan coverage for Google OAuth client secrets (`GOCSPX-`), Supabase
   personal access tokens (`sbp_`), and Groq, Perplexity, OpenRouter, Pulumi,
   New Relic, and Postman keys, plus the remaining Slack `xox` token families

@@ -397,6 +397,38 @@ describe("cli command surface", () => {
     expect(existsSync(join(dir, "-"))).toBe(false);
   });
 
+  it("checks generated output without writing it", () => {
+    const dir = project({ fields: { PORT: { type: "number", default: "3000" } } });
+    expect(capture(() => run(["example"], dir)).code).toBe(0);
+
+    const current = capture(() => run(["example", "--check"], dir));
+    expect(current.code).toBe(0);
+    expect(current.out.join("\n")).toContain("ok  .env.example is up to date");
+
+    writeFileSync(join(dir, ".env.example"), "# outdated\n");
+    const stale = capture(() => run(["example", "--check"], dir));
+    expect(stale.code).toBe(1);
+    expect(stale.err.join("\n")).toContain("stale  .env.example (run: envsentinel example)");
+    // --check never rewrites the stale file.
+    expect(readFileSync(join(dir, ".env.example"), "utf8")).toBe("# outdated\n");
+
+    const missing = capture(() => run(["types", "--check"], dir));
+    expect(missing.code).toBe(1);
+    expect(missing.err.join("\n")).toContain("missing env.d.ts");
+  });
+
+  it("rejects --check with stdout and reports read errors", () => {
+    const dir = project({ fields: {} });
+    const stdout = capture(() => run(["example", "--check", "-o", "-"], dir));
+    expect(stdout.code).toBe(1);
+    expect(stdout.err.join("\n")).toContain("--check cannot be combined with -o -");
+
+    mkdirSync(join(dir, ".env.example"));
+    const unreadable = capture(() => run(["example", "--check"], dir));
+    expect(unreadable.code).toBe(1);
+    expect(unreadable.err.join("\n")).toContain(".env.example: cannot read file");
+  });
+
   it("prefixes output write errors with the output path", () => {
     const dir = project({ fields: {} });
     const result = capture(() => run(["example", "-o", "missing/dir/.env.example"], dir));
