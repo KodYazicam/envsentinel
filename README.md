@@ -174,6 +174,38 @@ Field flags:
 
 Field metadata is validated when the schema loads: `required` and `secret` must be booleans, `default` and `description` must be strings, `values` is only allowed on `enum` fields, and enum values must be unique strings. Generated `.env.example` lines are escaped, so a newline in a name, description, default, or enum value cannot add an assignment.
 
+### JSON Schema import
+
+A standard [JSON Schema](https://json-schema.org) (Draft 2020-12) is accepted anywhere an envsentinel schema is: `--schema`, the MCP `schema` input, or `env.schema.json`. It is auto-detected when the document has no `fields` map and either declares a `json-schema.org` `$schema` or has `properties` at an object root.
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "api",
+  "type": "object",
+  "required": ["DATABASE_URL"],
+  "properties": {
+    "PORT": { "type": "integer", "default": 3000, "description": "HTTP port" },
+    "DATABASE_URL": { "type": "string", "format": "uri" },
+    "NODE_ENV": { "type": "string", "enum": ["development", "test", "production"] },
+    "DEBUG": { "type": "boolean", "default": false }
+  }
+}
+```
+
+| JSON Schema | envsentinel |
+| --- | --- |
+| `type: string \| number \| integer \| boolean` | the matching type |
+| `format: email` / `uri` / `url` | `email` / `url` |
+| `enum` / `const` | `enum` |
+| `type: object` / `array` | `json` |
+| `required: [...]` | `required: true` for those fields, `false` for the rest |
+| `default` | stringified (`3000`, `false`, `{"a":1}`) |
+| `description` or `title` | field description |
+| `writeOnly: true` or `x-envsentinel.secret: true` | `secret` |
+
+`type` arrays are accepted when at most one non-`null` type remains (`["string", "null"]`). Structural keywords that would change which fields exist (`$ref`, `allOf`, `anyOf`, `oneOf`, `not`, `if`/`then`/`else`, `patternProperties`, ...) are rejected with a clear error. Other assertions (`pattern`, `minLength`, `minimum`, ...) are not enforced by envsentinel; use envsentinel's own schema language if you need that validation.
+
 ## CLI
 
 ```bash
