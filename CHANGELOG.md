@@ -11,6 +11,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Added positive and negative fixtures for every secret pattern.
 - Secret fixtures in the scanner tests are now assembled at runtime.
+- `parseSchema` now validates field metadata (`required`, `secret`, `default`,
+  `values`, `description`) and rejects defaults that do not coerce for their
+  type. `values` is only accepted on enum fields, and duplicate enum values are
+  rejected.
+- Quoted `.env` values now unescape `\\`, `\r`, and unknown escapes
+  consistently, so `parseEnv(stringifyEnv(map))` round-trips backslashes,
+  quotes, and tabs.
+- Whitespace-only values are rejected for `number` fields instead of coercing
+  to `0`.
+
+### Fixed
+
+- `example` escapes schema-provided names, descriptions, defaults, and enum
+  values. Newlines can no longer inject an extra assignment into the generated
+  `.env.example`.
+- Malformed JSON fields report `not valid JSON` instead of echoing a snippet of
+  the value in `check`, `check --json`, or the MCP `validate_env` tool.
 
 ### Security
 
@@ -18,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   email validation, and assignment detection with bounded linear scans.
 - Upgraded `vitest` and `@vitest/coverage-v8` to 5.1.0, clearing the dev-only
   dependency advisories.
+- Hardened generated-file escaping and removed value content from JSON
+  coercion diagnostics (see Fixed).
 
 ## [1.0.1] - 2026-11-01
 
