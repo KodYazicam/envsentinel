@@ -28,6 +28,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - run: node dist/cli.js scan .
       - run: npm pack --dry-run
       - run: npm run typecheck
 
