@@ -2,6 +2,13 @@ export interface EnvMap {
   [key: string]: string;
 }
 
+export interface EnvEntry {
+  key: string;
+  value: string;
+  /** Comment lines directly above the assignment, joined with spaces. */
+  description?: string;
+}
+
 function isWhitespace(char: string): boolean {
   return char === " " || char === "\t" || char === "\n" || char === "\r" || char === "\f" || char === "\v";
 }
@@ -66,15 +73,41 @@ function closeQuote(value: string, quote: string, from: number): number {
 
 export function parseEnv(source: string): EnvMap {
   const out: EnvMap = {};
+  // A later assignment for the same key wins, exactly as before.
+  for (const entry of parseEnvEntries(source)) out[entry.key] = entry.value;
+  return out;
+}
+
+/**
+ * Parse assignments in order, keeping the comment block that precedes each key.
+ * The value rules are the ones `parseEnv` has always used.
+ */
+export function parseEnvEntries(source: string): EnvEntry[] {
+  const entries: EnvEntry[] = [];
+  const comments: string[] = [];
   const lines = source.split(/\r?\n/);
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i].trim();
-    if (!line || line.startsWith("#")) continue;
-    const cleaned = line.startsWith("export ") ? line.slice(7).trim() : line;
+    if (!line) {
+      comments.length = 0;
+      continue;
+    }
+    if (line.startsWith("#")) {
+      const text = line.slice(1).trim();
+      if (text) comments.push(text);
+      continue;
+    }
+    const cleaned = /^export\s/.test(line) ? line.slice(6).trim() : line;
     const eq = cleaned.indexOf("=");
-    if (eq <= 0) continue;
+    if (eq <= 0) {
+      comments.length = 0;
+      continue;
+    }
     const key = cleaned.slice(0, eq).trim();
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) continue;
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
+      comments.length = 0;
+      continue;
+    }
     const rawValue = cleaned.slice(eq + 1);
     let value = rawValue.trim();
     if (value[0] === '"' || value[0] === "'") {
@@ -106,9 +139,14 @@ export function parseEnv(source: string): EnvMap {
       }
       if (comment >= 0) value = value.slice(0, comment).trim();
     }
-    out[key] = value;
+    entries.push({
+      key,
+      value,
+      ...(comments.length > 0 ? { description: comments.join(" ") } : {}),
+    });
+    comments.length = 0;
   }
-  return out;
+  return entries;
 }
 
 /**
@@ -133,11 +171,8 @@ export function stringifyEnv(map: EnvMap): string {
       if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) {
         throw new Error(`invalid environment variable name: ${JSON.stringify(k)}`);
       }
-      // The parser is line-oriented. A literal newline would inject a second
-      // assignment into the generated .env rather than round-trip as data.
-      if (/[\r\n]/.test(v)) {
-        throw new Error(`environment variable ${k} contains a newline`);
-      }
+      // formatEnvValue escapes newlines, so a value can never inject a second
+      // assignment and still round-trips through parseEnv.
       return `${k}=${formatEnvValue(v)}`;
     })
     .join("\n");

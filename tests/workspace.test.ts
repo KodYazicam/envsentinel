@@ -54,6 +54,23 @@ describe("loadWorkspace", () => {
     );
   });
 
+  it("wildcards skip hidden and build directories, explicit patterns still address them", () => {
+    const root = monorepo();
+    for (const dir of ["apps/node_modules", "apps/dist", "apps/.cache"]) {
+      mkdirSync(join(root, dir), { recursive: true });
+    }
+
+    expect(loadWorkspace(root).packages).toEqual(
+      [join(root, "apps/api"), join(root, "apps/web"), join(root, "packages/lib")].sort(),
+    );
+
+    writeFileSync(
+      join(root, "envsentinel.workspace.json"),
+      JSON.stringify({ packages: ["apps/node_modules"] }),
+    );
+    expect(loadWorkspace(root).packages).toEqual([join(root, "apps/node_modules")]);
+  });
+
   it("loads a config saved with a UTF-8 BOM", () => {
     const root = monorepo();
     writeFileSync(
