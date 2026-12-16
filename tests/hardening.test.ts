@@ -205,6 +205,8 @@ describe("parseSchema metadata validation", () => {
     ["non-boolean secret", { fields: { X: { type: "string", secret: "yes" } } }, /field X: "secret" must be a boolean/],
     ["non-string default", { fields: { X: { type: "string", default: 5 } } }, /field X: "default" must be a string/],
     ["non-string description", { fields: { X: { type: "string", description: 5 } } }, /field X: "description" must be a string/],
+    ["enum without values", { fields: { X: { type: "enum" } } }, /field X \(enum\) needs a non-empty "values" array/],
+    ["empty enum values", { fields: { X: { type: "enum", values: [] } } }, /field X \(enum\) needs a non-empty "values" array/],
     ["non-array values", { fields: { X: { type: "enum", values: "a" } } }, /field X: "values" must be an array of strings/],
     ["non-string enum value", { fields: { X: { type: "enum", values: [1] } } }, /field X: "values" must be an array of strings/],
     ["duplicate enum values", { fields: { X: { type: "enum", values: ["a", "a"] } } }, /field X \(enum\) has duplicate "values"/],
