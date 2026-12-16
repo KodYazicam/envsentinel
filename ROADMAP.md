@@ -12,7 +12,7 @@ Small, shippable steps. Upvote or comment on an issue if you want something move
 
 ## Next
 
-- [ ] Publish and document the GitHub Action
+- [ ] Publish the GitHub Action to the Marketplace (the composite action lives in `action.yml`)
 - [x] JSON Schema Draft 2020-12 import
 - [x] Monorepo config (`envsentinel.workspace.json`)
 - [x] Better placeholders for provider-specific URLs
