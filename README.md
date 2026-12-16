@@ -223,7 +223,7 @@ A standard [JSON Schema](https://json-schema.org) (Draft 2020-12) is accepted an
 ## CLI
 
 ```bash
-envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json]
+envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json | --github]
 envsentinel scan [dir] [--json | --sarif] [--baseline file | --write-baseline file]
 envsentinel example [--schema file] [-o | --out .env.example] [--check]
 envsentinel types [--schema file] [-o | --out env.d.ts] [--check]
@@ -243,6 +243,7 @@ Default env file: `.env`.
 | `--strict-file` | Do not fill missing schema keys from `process.env` |
 | `--fix` | `check` appends missing keys that have a `default` to the env file (created if absent), then validates. Only key names are reported |
 | `--json` | `check` / `scan` print one machine-readable JSON object instead of the human report |
+| `--github` | `check` prints GitHub Actions annotations (`::error` / `::warning`, `::notice` for `--fix`ed keys) with the env file and assignment line; cannot be combined with `--json` |
 | `--sarif` | `scan` prints a SARIF 2.1.0 log instead (for GitHub code scanning); cannot be combined with `--json` |
 | `--baseline` | `scan` suppresses the findings recorded in a baseline file (same file, kind, and line fingerprint); only new findings fail the run |
 | `--write-baseline` | `scan` records the current findings into a baseline file instead of reporting them; `-` prints it to stdout |
