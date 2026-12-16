@@ -30,9 +30,7 @@ jobs:
       - run: npm run build
       - run: node dist/cli.js scan .
       - name: Verify generated example is current
-        run: |
-          node dist/cli.js example -o "$RUNNER_TEMP/env.example"
-          diff -u .env.example "$RUNNER_TEMP/env.example"
+        run: node dist/cli.js example --check
       - run: npm pack --dry-run
       - run: npm run typecheck
 

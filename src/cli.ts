@@ -21,8 +21,8 @@ Nothing is uploaded. There is no cloud.
 Usage:
   envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json] [--workspace]
   envsentinel scan [dir] [--json | --sarif]
-  envsentinel example [--schema file] [-o .env.example] [--workspace]
-  envsentinel types [--schema file] [-o env.d.ts] [--workspace]
+  envsentinel example [--schema file] [-o .env.example] [--check] [--workspace]
+  envsentinel types [--schema file] [-o env.d.ts] [--check] [--workspace]
   envsentinel diff [--example .env.example] [--env .env] [--workspace]
   envsentinel init [--env .env] [-o env.schema.json] [--force]
   envsentinel mcp
@@ -52,6 +52,11 @@ scan:
   node_modules, .git, dist, .venv, vendor, lockfiles, and .env.example.
   --json prints one JSON object with the leak list (no secret values).
   --sarif prints a SARIF 2.1.0 log instead, for GitHub code scanning.
+
+example / types:
+  Generate .env.example / env.d.ts from the schema. -o - prints to stdout.
+  --check reports whether the output file is current instead of writing it
+  (exit 1 when it is stale or missing).
 
 workspace:
   --workspace runs check, example, types, or diff in every package listed
@@ -110,15 +115,45 @@ function writeOutput(cwd: string, out: string, content: string): void {
   }
 }
 
-/** Write generated content, or print it for `-o -` (the init convention). */
-function emitGenerated(cwd: string, out: string, content: string): void {
+/**
+ * Write generated content, print it for `-o -` (the init convention), or
+ * verify it with `--check`. Returns the process exit code.
+ */
+function emitGenerated(
+  cmd: string,
+  cwd: string,
+  out: string,
+  content: string,
+  check: boolean,
+): number {
+  if (check) {
+    if (out === "-") throw new Error("--check cannot be combined with -o -");
+    const path = resolve(cwd, out);
+    let existing: string;
+    try {
+      existing = readFileSync(path, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        console.error(`missing ${out}`);
+        return 1;
+      }
+      throw new Error(`${out}: cannot read file (${(error as Error).message})`);
+    }
+    if (existing === content) {
+      console.log(`ok  ${out} is up to date`);
+      return 0;
+    }
+    console.error(`stale  ${out} (run: envsentinel ${cmd})`);
+    return 1;
+  }
   if (out === "-") {
     // console.log adds the final newline back; no "wrote" line for stdout.
     console.log(content.replace(/\n$/, ""));
-    return;
+    return 0;
   }
   writeOutput(cwd, out, content);
   console.log(`wrote ${out}`);
+  return 0;
 }
 
 interface CheckOptions {
@@ -288,8 +323,8 @@ const COMMAND_FLAGS: Record<string, FlagSpec> = {
     booleans: ["--strict", "--strict-file", "--fix", "--json", "--workspace"],
   },
   scan: { values: [], booleans: ["--json", "--sarif", "--workspace"] },
-  example: { values: ["--schema", "-o", "--out"], booleans: ["--workspace"] },
-  types: { values: ["--schema", "-o", "--out"], booleans: ["--workspace"] },
+  example: { values: ["--schema", "-o", "--out"], booleans: ["--check", "--workspace"] },
+  types: { values: ["--schema", "-o", "--out"], booleans: ["--check", "--workspace"] },
   diff: { values: ["--example", "--env"], booleans: ["--workspace"] },
   init: { values: ["--env", "-o", "--out"], booleans: ["--force"] },
 };
@@ -498,15 +533,13 @@ export function run(argv: string[], cwd = process.cwd()): number {
     if (cmd === "example") {
       const { schema } = loadSchema(cwd, flag("--schema"));
       const out = flag("-o") ?? flag("--out") ?? ".env.example";
-      emitGenerated(cwd, out, exampleFromSchema(schema));
-      return 0;
+      return emitGenerated(cmd, cwd, out, exampleFromSchema(schema), has("--check"));
     }
 
     if (cmd === "types") {
       const { schema } = loadSchema(cwd, flag("--schema"));
       const out = flag("-o") ?? flag("--out") ?? "env.d.ts";
-      emitGenerated(cwd, out, typesFromSchema(schema));
-      return 0;
+      return emitGenerated(cmd, cwd, out, typesFromSchema(schema), has("--check"));
     }
 
     if (cmd === "diff") {
