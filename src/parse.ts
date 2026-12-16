@@ -42,7 +42,10 @@ function unquote(value: string): string | undefined {
         out += "\\";
         break;
       }
-      out += UNESCAPE[next] ?? next;
+      // Only the escapes the parser knows are decoded. Anything else keeps
+      // its backslash, so `"C:\Users\me"` stays a Windows path instead of
+      // turning into `C:Usersme`.
+      out += UNESCAPE[next] ?? `\\${next}`;
       i += 1;
       continue;
     }

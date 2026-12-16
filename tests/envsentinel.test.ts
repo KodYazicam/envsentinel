@@ -67,7 +67,15 @@ BAD
     const env = parseEnv('A="one\\r\\ntwo"\r\nB=2\r\nC="end\\\nslash"\r\n');
     expect(env.A).toBe("one\r\ntwo");
     expect(env.B).toBe("2");
-    expect(env.C).toBe("end\nslash");
+    // A backslash before a physical newline is not a known escape: it stays.
+    expect(env.C).toBe("end\\\nslash");
+  });
+
+  it("keeps the backslash of an unknown escape in a double-quoted value", () => {
+    const env = parseEnv('WIN_PATH="C:\\Users\\me"\nREGEX="\\d+"\nKNOWN="\\n\\t\\"\\\\"\n');
+    expect(env.WIN_PATH).toBe("C:\\Users\\me");
+    expect(env.REGEX).toBe("\\d+");
+    expect(env.KNOWN).toBe('\n\t"\\');
   });
 
   it("ignores a comment after the closing quote of a multi-line value", () => {
