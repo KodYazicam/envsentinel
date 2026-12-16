@@ -7,6 +7,7 @@ import {
   diffEnv,
   generateExample,
   generateTypes,
+  initSchema,
   scanSecrets,
   validateEnvironment,
 } from "./mcp-tools.js";
@@ -200,6 +201,38 @@ export function createMcpServer(): McpServer {
     async (input) => {
       try {
         const output = generateTypes(input);
+        return {
+          content: [{ type: "text", text: output.content }],
+          structuredContent: output,
+        };
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "init_schema",
+    {
+      title: "Infer env.schema.json from .env",
+      description:
+        "Infer an envsentinel schema from an existing .env file and return the JSON content without writing to disk. " +
+        "Types come from the values, secret-looking keys are marked, and comments above a key become descriptions. Values are never copied into the schema. " +
+        "Use this to bootstrap env.schema.json before validating.",
+      inputSchema: z.object({
+        root: rootSchema,
+        env: z.string().optional().describe("Env file path relative to root. Default: .env."),
+        name: z.string().optional().describe("Schema name. Default: the package.json name, when there is one."),
+      }),
+      outputSchema: z.object({
+        env: z.string(),
+        content: z.string(),
+      }),
+      annotations: READ_ONLY,
+    },
+    async (input) => {
+      try {
+        const output = initSchema(input);
         return {
           content: [{ type: "text", text: output.content }],
           structuredContent: output,

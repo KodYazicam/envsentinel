@@ -130,6 +130,7 @@ envsentinel mcp
 | `scan_secrets` | Scans a directory or text for leaked secrets and returns file:line/kind, never values. |
 | `generate_example` | Returns generated `.env.example` content without writing it. |
 | `generate_types` | Returns generated `env.d.ts` content without writing it. |
+| `init_schema` | Infers an `env.schema.json` from `.env` and returns it without writing it (values are never copied). |
 | `diff_env` | Compares `.env` with `.env.example` and returns missing/extra keys. |
 
 Example client configuration:
