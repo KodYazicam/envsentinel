@@ -4,7 +4,7 @@ import { resolve, relative } from "node:path";
 import { formatEnvValue, parseEnv } from "./parse.js";
 import { validateEnv, exampleFromSchema, typesFromSchema } from "./schema.js";
 import { scanText, diffExample } from "./scan.js";
-import { loadSchema, loadEnvFile, walkScanFiles } from "./project.js";
+import { loadSchema, loadEnvFile, readTextFile, walkScanFiles } from "./project.js";
 import { invokedDirectly } from "./main.js";
 import { packageVersion } from "./version.js";
 
@@ -82,6 +82,14 @@ Runs locally. No network access, no API key, and no telemetry.
 `.trim();
 }
 
+function writeOutput(cwd: string, out: string, content: string): void {
+  try {
+    writeFileSync(resolve(cwd, out), content);
+  } catch (error) {
+    throw new Error(`${out}: cannot write file (${(error as Error).message})`);
+  }
+}
+
 export function run(argv: string[], cwd = process.cwd()): number {
   const cmd = argv[0];
   if (!cmd || cmd === "-h" || cmd === "--help") {
@@ -108,15 +116,24 @@ export function run(argv: string[], cwd = process.cwd()): number {
     }
 
     const flag = (name: string, fallback?: string): string | undefined => {
-      const idx = argv.indexOf(name);
-      if (idx < 0) return fallback;
-      const value = argv[idx + 1];
-      // A following flag means the value was forgotten. Keep a lone "-" as a
-      // literal value so it can still be passed as a path.
-      if (value === undefined || (value.startsWith("-") && value !== "-")) {
-        throw new Error(`missing value for ${name}`);
+      for (let i = 0; i < argv.length; i += 1) {
+        const arg = argv[i];
+        if (arg === name) {
+          const value = argv[i + 1];
+          // A following flag means the value was forgotten. Keep a lone "-" as a
+          // literal value so it can still be passed as a path.
+          if (value === undefined || (value.startsWith("-") && value !== "-")) {
+            throw new Error(`missing value for ${name}`);
+          }
+          return value;
+        }
+        if (arg.startsWith(`${name}=`)) {
+          const value = arg.slice(name.length + 1);
+          if (!value) throw new Error(`missing value for ${name}`);
+          return value;
+        }
       }
-      return value;
+      return fallback;
     };
     const has = (name: string): boolean => argv.includes(name);
 
@@ -144,7 +161,11 @@ export function run(argv: string[], cwd = process.cwd()): number {
           const block = Object.entries(defaults)
             .map(([key, value]) => `${key}=${formatEnvValue(value)}`)
             .join("\n");
-          writeFileSync(path, `${existing}${block}\n`);
+          try {
+            writeFileSync(path, `${existing}${block}\n`);
+          } catch (error) {
+            throw new Error(`${envName}: cannot write env file (${(error as Error).message})`);
+          }
           Object.assign(fileEnv, defaults);
           fixed.push(...Object.keys(defaults));
           if (!has("--json")) console.log(`fixed  ${fixed.join(", ")}`);
@@ -194,7 +215,14 @@ export function run(argv: string[], cwd = process.cwd()): number {
         console.error(`scan target not found: ${positional ?? "."}`);
         return 1;
       }
-      const files = statSync(target).isDirectory() ? walkScanFiles(target) : [target];
+      const stat = statSync(target);
+      if (!stat.isDirectory() && !stat.isFile()) {
+        // Reading a FIFO, socket, or device can block forever.
+        console.error(`scan target is not a file or directory: ${positional ?? "."}`);
+        return 1;
+      }
+      const explicitFile = stat.isFile();
+      const files = stat.isDirectory() ? walkScanFiles(target) : [target];
       const json = has("--json");
       let count = 0;
       const leaks: Array<{ file: string; line: number; kind: string; key?: string }> = [];
@@ -202,7 +230,12 @@ export function run(argv: string[], cwd = process.cwd()): number {
         let source = "";
         try {
           source = readFileSync(file, "utf8");
-        } catch {
+        } catch (error) {
+          // A file the user named explicitly must not look like a clean scan.
+          if (explicitFile) {
+            console.error(`${positional ?? file}: cannot read file (${(error as Error).message})`);
+            return 1;
+          }
           continue;
         }
         const found = scanText(relative(cwd, file) || file, source);
@@ -231,7 +264,7 @@ export function run(argv: string[], cwd = process.cwd()): number {
     if (cmd === "example") {
       const { schema } = loadSchema(cwd, flag("--schema"));
       const out = flag("-o") ?? flag("--out") ?? ".env.example";
-      writeFileSync(resolve(cwd, out), exampleFromSchema(schema));
+      writeOutput(cwd, out, exampleFromSchema(schema));
       console.log(`wrote ${out}`);
       return 0;
     }
@@ -239,7 +272,7 @@ export function run(argv: string[], cwd = process.cwd()): number {
     if (cmd === "types") {
       const { schema } = loadSchema(cwd, flag("--schema"));
       const out = flag("-o") ?? flag("--out") ?? "env.d.ts";
-      writeFileSync(resolve(cwd, out), typesFromSchema(schema));
+      writeOutput(cwd, out, typesFromSchema(schema));
       console.log(`wrote ${out}`);
       return 0;
     }
@@ -253,8 +286,8 @@ export function run(argv: string[], cwd = process.cwd()): number {
         console.error(`missing ${exampleName}`);
         return 1;
       }
-      const example = parseEnv(readFileSync(examplePath, "utf8"));
-      const env = existsSync(envPath) ? parseEnv(readFileSync(envPath, "utf8")) : {};
+      const example = parseEnv(readTextFile(examplePath, exampleName));
+      const env = existsSync(envPath) ? parseEnv(readTextFile(envPath, envName)) : {};
       const { missing, extra } = diffExample(Object.keys(example), Object.keys(env));
       for (const key of missing) console.error(`missing  ${key}`);
       for (const key of extra) console.error(`extra    ${key}`);

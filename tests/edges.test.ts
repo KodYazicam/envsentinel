@@ -1,9 +1,10 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { invokedDirectly } from "../src/main.js";
-import { loadEnvFile, loadSchema, walkScanFiles } from "../src/project.js";
+import { loadEnvFile, loadSchema, readTextFile, walkScanFiles } from "../src/project.js";
 import { isScannableFile, scanText, shouldScanFile, shouldSkipDir } from "../src/scan.js";
 import { packageVersion } from "../src/version.js";
 
@@ -38,6 +39,36 @@ describe("project loading", () => {
     const dir = temp("project-broken");
     writeFileSync(join(dir, "env.schema.json"), "{oops");
     expect(() => loadSchema(dir)).toThrow(/env\.schema\.json: invalid JSON/);
+  });
+
+  it("does not echo schema content in a JSON parse error", () => {
+    const dir = temp("project-broken-secret");
+    writeFileSync(
+      join(dir, "env.schema.json"),
+      '{"fields": {"API_KEY": {"type": "string", "default": "sk-do-not-echo-this"',
+    );
+    let message = "";
+    try {
+      loadSchema(dir);
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toMatch(/env\.schema\.json: invalid JSON/);
+    expect(message).not.toContain("sk-do-not-echo-this");
+  });
+
+  it("loads a schema saved with a UTF-8 BOM", () => {
+    const dir = temp("project-bom");
+    writeFileSync(
+      join(dir, "env.schema.json"),
+      `\uFEFF${JSON.stringify({ fields: { A: { type: "string" } } })}`,
+    );
+    expect(loadSchema(dir).schema.fields.A.type).toBe("string");
+  });
+
+  it("prefixes read errors with the requested label", () => {
+    const dir = temp("project-read-label");
+    expect(() => readTextFile(dir, "env.schema.json")).toThrow(/env\.schema\.json: cannot read/);
   });
 
   it("reports unreadable schema paths separately from invalid JSON", () => {
@@ -103,6 +134,24 @@ describe("walkScanFiles", () => {
 
   it("returns the accumulator for an unreadable directory", () => {
     expect(walkScanFiles(join(temp("walk-missing"), "nope"))).toEqual([]);
+  });
+
+  it("returns entries in a deterministic order", () => {
+    const root = temp("walk-order");
+    for (const name of ["c.env", "a.env", "b.env"]) writeFileSync(join(root, name), "");
+    expect(walkScanFiles(root).map((file) => file.slice(root.length + 1))).toEqual([
+      "a.env",
+      "b.env",
+      "c.env",
+    ]);
+  });
+
+  it("skips non-regular files", () => {
+    if (process.platform === "win32") return; // no mkfifo
+    const root = temp("walk-fifo");
+    writeFileSync(join(root, "a.env"), "");
+    execFileSync("mkfifo", [join(root, "pipe.env")]);
+    expect(walkScanFiles(root)).toEqual([join(root, "a.env")]);
   });
 });
 
