@@ -91,6 +91,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Field and variable names that collide with `Object.prototype` members
+  (`__proto__`, `constructor`, `toString`, `hasOwnProperty`, ...) are handled as
+  ordinary keys: `check` no longer crashes on a declared `hasOwnProperty`
+  field, inherited members are not mistaken for assigned values, and
+  `__proto__` assignments survive parsing, `--fix`, and `init` instead of being
+  silently dropped.
 - Value flags accept the `--flag=value` form (`--schema=env.json`, `-o=env.d.ts`);
   an empty value reports `missing value for <flag>`.
 - A schema file saved with a UTF-8 BOM now loads, and schema JSON errors no
