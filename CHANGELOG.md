@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `check --fix`: appends missing keys that declare a `default` to the env file
+  (creating it if needed) before validating. Existing lines and keys are kept,
+  values are escaped, and only key names are reported. `--json` includes a
+  `fixed` array.
+
 ### Changed
 
 - Added positive and negative fixtures for every secret pattern.
@@ -28,6 +35,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `.env.example`.
 - Malformed JSON fields report `not valid JSON` instead of echoing a snippet of
   the value in `check`, `check --json`, or the MCP `validate_env` tool.
+- `scan --json <dir>` now scans `<dir>`; the positional target was ignored when
+  it followed a flag.
+- A flag without a value (`--schema`, `--env`, `-o`, ...) reports
+  `missing value for <flag>` instead of silently using the default.
+- `envsentinel <command> --help` prints help instead of running the command.
 
 ### Security
 
