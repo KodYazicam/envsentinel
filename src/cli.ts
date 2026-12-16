@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import { resolve, relative } from "node:path";
-import { parseEnv } from "./parse.js";
+import { formatEnvValue, parseEnv } from "./parse.js";
 import { validateEnv, exampleFromSchema, typesFromSchema } from "./schema.js";
 import { scanText, diffExample } from "./scan.js";
 import { loadSchema, loadEnvFile, walkScanFiles } from "./project.js";
@@ -16,7 +16,7 @@ One JSON schema drives five commands: check, scan, example, types, diff.
 Nothing is uploaded. There is no cloud.
 
 Usage:
-  envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--json]
+  envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json]
   envsentinel scan [dir] [--json]
   envsentinel example [--schema file] [-o .env.example]
   envsentinel types [--schema file] [-o env.d.ts]
@@ -34,7 +34,9 @@ check:
   Reads --env, then fills missing schema keys from process.env unless
   --strict-file is set. Unknown keys in the file are warnings unless
   --strict is set (then they fail the run). Empty values fall back to
-  the field default when one is declared. --json prints a machine-
+  the field default when one is declared. --fix appends missing keys
+  that have a default to the env file (creating it if needed) before
+  validating; only key names are reported. --json prints a machine-
   readable report (issues and counts only, never values).
 
 scan:
@@ -98,18 +100,51 @@ export function run(argv: string[], cwd = process.cwd()): number {
     return 1;
   }
 
-  const flag = (name: string, fallback?: string): string | undefined => {
-    const idx = argv.indexOf(name);
-    if (idx >= 0) return argv[idx + 1];
-    return fallback;
-  };
-  const has = (name: string): boolean => argv.includes(name);
-
   try {
+    if (argv.slice(1).includes("-h") || argv.slice(1).includes("--help")) {
+      console.log(help());
+      return 0;
+    }
+
+    const flag = (name: string, fallback?: string): string | undefined => {
+      const idx = argv.indexOf(name);
+      if (idx < 0) return fallback;
+      const value = argv[idx + 1];
+      if (value === undefined) throw new Error(`missing value for ${name}`);
+      return value;
+    };
+    const has = (name: string): boolean => argv.includes(name);
+
     if (cmd === "check") {
       const { schema } = loadSchema(cwd, flag("--schema"));
       const envName = flag("--env", ".env") as string;
       const fileEnv = loadEnvFile(cwd, envName);
+      const fixed: string[] = [];
+      if (has("--fix")) {
+        const defaults: Record<string, string> = {};
+        for (const [key, field] of Object.entries(schema.fields)) {
+          if (fileEnv[key] === undefined && field.default !== undefined && field.default !== "") {
+            defaults[key] = field.default;
+          }
+        }
+        if (Object.keys(defaults).length > 0) {
+          const path = resolve(cwd, envName);
+          let existing = "";
+          try {
+            existing = readFileSync(path, "utf8");
+          } catch {
+            existing = "";
+          }
+          if (existing && !existing.endsWith("\n")) existing += "\n";
+          const block = Object.entries(defaults)
+            .map(([key, value]) => `${key}=${formatEnvValue(value)}`)
+            .join("\n");
+          writeFileSync(path, `${existing}${block}\n`);
+          Object.assign(fileEnv, defaults);
+          fixed.push(...Object.keys(defaults));
+          if (!has("--json")) console.log(`fixed  ${fixed.join(", ")}`);
+        }
+      }
       const merged: Record<string, string | undefined> = { ...fileEnv };
       if (!has("--strict-file")) {
         for (const key of Object.keys(schema.fields)) {
@@ -122,12 +157,13 @@ export function run(argv: string[], cwd = process.cwd()): number {
       const unknown = result.issues.filter((i) => i.severity === "warning");
       const strictFailed = has("--strict") && unknown.length > 0;
       if (has("--json")) {
-        const report = {
+        const report: Record<string, unknown> = {
           ok: result.ok && !strictFailed,
           env: envName,
           variables: Object.keys(result.values).length,
           issues: [...result.issues, ...(strictFailed ? [{ key: "--strict", message: "unknown keys are not allowed", severity: "error" }] : [])],
         };
+        if (has("--fix")) report.fixed = fixed;
         console.log(JSON.stringify(report, null, 2));
         return report.ok ? 0 : 1;
       }
@@ -147,7 +183,8 @@ export function run(argv: string[], cwd = process.cwd()): number {
     }
 
     if (cmd === "scan") {
-      const target = resolve(cwd, argv[1] && !argv[1].startsWith("-") ? argv[1] : ".");
+      const positional = argv.slice(1).find((arg) => !arg.startsWith("-"));
+      const target = resolve(cwd, positional ?? ".");
       const files = statSync(target).isDirectory() ? walkScanFiles(target) : [target];
       let count = 0;
       const leaks: Array<{ file: string; line: number; kind: string; key?: string }> = [];
