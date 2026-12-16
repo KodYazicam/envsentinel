@@ -109,6 +109,15 @@ describe("check --fix", () => {
     expect(result.err.join("\n")).toContain("missing/.env: cannot write env file");
     expect(result.err.join("\n")).not.toMatch(/^ENOENT/m);
   });
+
+  it("never overwrites an env file it cannot read", () => {
+    const dir = project({ fields: { A: { type: "string", default: "1" } } });
+    mkdirSync(join(dir, ".env"));
+
+    const result = capture(() => run(["check", "--fix"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain(".env: cannot read env file");
+  });
 });
 
 describe("cli argument parsing", () => {
@@ -172,6 +181,44 @@ describe("cli argument parsing", () => {
     expect(result.code).toBe(1);
     expect(result.err.join("\n")).toContain("missing value for --schema");
   });
+
+  it("rejects unknown options instead of silently ignoring them", () => {
+    const dir = project({ fields: {} });
+    const result = capture(() => run(["check", "--stict-file"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("unknown option: --stict-file");
+  });
+
+  it("rejects a value on a boolean flag", () => {
+    const dir = project({ fields: {} });
+    const result = capture(() => run(["check", "--strict=true"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("option --strict does not take a value");
+  });
+
+  it("rejects unexpected positional arguments", () => {
+    const dir = project({ fields: {} });
+    const result = capture(() => run(["check", "extra"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("unexpected argument: extra");
+  });
+
+  it("rejects more than one scan target", () => {
+    const dir = project({ fields: {} });
+    const result = capture(() => run(["scan", "a", "b"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("unexpected argument: b");
+  });
+
+  it("treats everything after -- as a positional", () => {
+    const root = mkdtempSync(join(tmpdir(), "envsentinel-cli-dash-"));
+    mkdirSync(join(root, "-dash"));
+    writeFileSync(join(root, "-dash", ".env"), "PORT=1\n");
+
+    const result = capture(() => run(["scan", "--", "-dash"], root));
+    expect(result.code).toBe(0);
+    expect(result.out.join("\n")).toContain("no secrets found");
+  });
 });
 
 describe("cli command surface", () => {
@@ -230,6 +277,19 @@ describe("cli command surface", () => {
     const report = JSON.parse(result.out.join("\n"));
     expect(report.ok).toBe(false);
     expect(report.leaks).toHaveLength(1);
+  });
+
+  it("does not count unreadable files as scanned", () => {
+    // root can read mode-000 files, so the failure cannot be simulated there.
+    if (process.getuid?.() === 0) return;
+    const dir = project({ fields: {} });
+    writeFileSync(join(dir, "ok.env"), "PORT=1\n");
+    writeFileSync(join(dir, "locked.env"), "PORT=2\n", { mode: 0o000 });
+
+    const result = capture(() => run(["scan", "--json"], dir));
+    expect(result.code).toBe(0);
+    const report = JSON.parse(result.out.join("\n"));
+    expect(report.filesScanned).toBe(1);
   });
 
   it("reports a missing scan target", () => {
