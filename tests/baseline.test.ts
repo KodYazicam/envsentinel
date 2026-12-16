@@ -50,7 +50,7 @@ describe("baselineFromLeaks", () => {
   });
 
   it("keeps an entry without a key", () => {
-    const baseline = baselineFromLeaks(scanTextWithFingerprints("config.json", `"x": "${SECRET}"`));
+    const baseline = baselineFromLeaks(scanTextWithFingerprints("config.json", `"${SECRET}"`));
     expect(baseline.leaks[0].key).toBeUndefined();
   });
 });

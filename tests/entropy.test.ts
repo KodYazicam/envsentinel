@@ -55,6 +55,57 @@ describe("entropy heuristic", () => {
     expect(leaks.map((leak) => leak.kind)).toEqual(["openai-key"]);
   });
 
+  it("reads structured assignments from JSON, YAML, and TOML", () => {
+    const lines = [
+      `db_password: ${RANDOM}`,
+      `"api_key": "${RANDOM}",`,
+      `api.key = "${RANDOM}"`,
+      `- signing_secret: '${RANDOM}'`,
+      `spring.datasource.password: ${RANDOM}`,
+      `{"user": "x", "auth_token": "${RANDOM}"}`,
+    ];
+    for (const line of lines) {
+      const leaks = scanText("app.yaml", `${line}\n`, { entropy: true });
+      expect(leaks, line).toHaveLength(1);
+      expect(leaks[0].kind, line).toBe("high-entropy-string");
+    }
+  });
+
+  it("does not read ordinary structured lines as secret assignments", () => {
+    const lines = [
+      `time: 12:30:45`,
+      `color: "#ff00aa"`,
+      `note: this line is only prose`,
+      `password: change-me`,
+      `api_key: \${API_KEY}`,
+      `token: \${{ secrets.TOKEN }}`,
+      `url: https://example.com/path?a=b`,
+      `PORT: 3000`,
+    ];
+    for (const line of lines) {
+      expect(scanText("app.yaml", `${line}\n`, { entropy: true }), line).toEqual([]);
+    }
+  });
+
+  it("attributes the variable name of a structured assignment", () => {
+    const token = ["ghp_", "abcdefghijklmnopqrstuvwxyz", "0123456789"].join("");
+    expect(scanText("config.yaml", `github_token: ${token}\n`)[0]).toMatchObject({
+      kind: "github-token",
+      key: "github_token",
+    });
+    expect(scanText("config.json", `{"x-api-key": "${token}"}\n`)[0]?.key).toBe("x-api-key");
+  });
+
+  it("recognizes credential words between any separator", () => {
+    expect(looksLikeSecretKey("spring.datasource.password")).toBe(true);
+    expect(looksLikeSecretKey("x-api-key")).toBe(true);
+    expect(looksLikeSecretKey("db.secret")).toBe(true);
+    expect(looksLikeSecretKey("PASSWORD_MIN_LENGTH")).toBe(true);
+    expect(looksLikeSecretKey("TOKENIZER_PATH")).toBe(false);
+    expect(looksLikeSecretKey("AUTHOR")).toBe(false);
+    expect(looksLikeSecretKey("monkey")).toBe(false);
+  });
+
   it("exposes the heuristics it uses", () => {
     expect(looksLikeSecretKey("API_KEY")).toBe(true);
     expect(looksLikeSecretKey("GITHUB_TOKEN")).toBe(true);

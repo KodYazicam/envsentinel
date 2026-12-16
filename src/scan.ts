@@ -214,25 +214,70 @@ function isEnvKey(key: string): boolean {
   return true;
 }
 
+interface Assignment {
+  key: string;
+  value: string;
+}
+
 /**
- * The key and parsed value of an assignment line, with the same rules as the
- * env parser (`export`, quotes, inline comments). A commented-out assignment
- * (`# TOKEN=...`) still counts: it is committed to git like any other line.
+ * One assignment per line in a structured file: `key: value` (YAML, JSON
+ * properties, log lines), `key = value` with a quoted or dotted key (TOML),
+ * an optional list dash, and quoted keys. The value keeps the env parser's
+ * rules (quotes, escapes, inline comments) by being re-parsed as one.
  */
-function assignmentParts(line: string): { key: string; value: string } | undefined {
+const STRUCTURED_ASSIGNMENT =
+  /^\s*(?:-\s+)?(?:"([^"\\]*)"|'([^']*)'|([A-Za-z_][A-Za-z0-9_.-]*))\s*[:=]\s*(.*)$/;
+
+/**
+ * `"key": "value"` pairs anywhere on a line, for JSON documents that put a
+ * whole object on one line (JSON lines, minified config). `matchAll` iterates
+ * a copy, so the shared `g` regex keeps no state between lines.
+ */
+const JSON_PAIR = /"([A-Za-z_][A-Za-z0-9_.-]*)"\s*:\s*"((?:[^"\\]|\\.)*)"/g;
+
+/** A key from a structured file: env names plus `.` and `-` separators. */
+function isStructuredKey(key: string): boolean {
+  return /^[A-Za-z_][A-Za-z0-9_.-]*$/.test(key);
+}
+
+/** The value half of a structured assignment, with the env parser's rules. */
+function structuredValue(raw: string): string {
+  const entry = parseEnvEntries(`K=${raw}`)[0];
+  return entry?.value ?? "";
+}
+
+/**
+ * Every key/value assignment on a line, in source order. `.env`-style lines
+ * come first (they are parsed by the env parser, including `export` and
+ * comments); a structured line yields one assignment, and a JSON object on
+ * one line can yield several. A commented-out assignment (`# TOKEN=...`)
+ * still counts: it is committed to git like any other line.
+ */
+function assignmentPairs(line: string): Assignment[] {
   let trimmed = line.trim();
   if (trimmed.startsWith("#")) trimmed = trimmed.slice(1).trim();
   const entry = parseEnvEntries(trimmed)[0];
-  if (!entry || !isEnvKey(entry.key)) return undefined;
-  return { key: entry.key, value: entry.value };
+  if (entry && isEnvKey(entry.key)) return [{ key: entry.key, value: entry.value }];
+  const match = STRUCTURED_ASSIGNMENT.exec(trimmed);
+  if (match) {
+    const key = match[1] ?? match[2] ?? match[3] ?? "";
+    if (isStructuredKey(key)) return [{ key, value: structuredValue(match[4] ?? "") }];
+  }
+  const pairs: Assignment[] = [];
+  for (const pair of trimmed.matchAll(JSON_PAIR)) {
+    pairs.push({ key: pair[1], value: pair[2] });
+  }
+  return pairs;
 }
 
 /**
  * Key-name heuristic for fields that usually hold credentials. Shared with
- * `init`, which marks the same names as secret.
+ * `init`, which marks the same names as secret. Words match between any
+ * non-alphanumeric separator (`_`, `.`, `-`, ...), so `DATABASE_PASSWORD`,
+ * `spring.datasource.password`, and `x-api-key` are all recognized.
  */
 const SECRET_KEY =
-  /(?:^|_)(?:SECRET|TOKEN|PASSWORD|PASSWD|PWD|PASSPHRASE|CREDENTIALS?|AUTH|DSN|SALT|SIGNING|ENCRYPTION)(?:_|$)|(?:API|PRIVATE|ACCESS|SECRET|ENCRYPTION)_?KEY/i;
+  /(?:^|[^A-Za-z0-9])(?:SECRET|TOKEN|PASSWORD|PASSWD|PWD|PASSPHRASE|CREDENTIALS?|AUTH|DSN|SALT|SIGNING|ENCRYPTION)(?:[^A-Za-z0-9]|$)|(?:API|PRIVATE|ACCESS|SECRET|ENCRYPTION)[^A-Za-z0-9]?KEY/i;
 
 export function looksLikeSecretKey(key: string): boolean {
   return SECRET_KEY.test(key);
@@ -354,8 +399,11 @@ export function scanTextWithFingerprints(
       continue;
     }
     if (directive === "line") continue;
-    const parts = assignmentParts(line);
-    const key = parts?.key;
+    const pairs = assignmentPairs(line);
+    // With several assignments on one line (a JSON object) the variable that
+    // owns a matched token cannot be told apart, so the key is only attributed
+    // when the line has exactly one.
+    const key = pairs.length === 1 ? pairs[0].key : undefined;
     let known = false;
     for (const { kind, regex } of SECRET_VALUE) {
       regex.lastIndex = 0;
@@ -365,14 +413,18 @@ export function scanTextWithFingerprints(
       }
     }
     // The fallback only runs when no provider pattern already explained the
-    // line, so one value never produces two findings.
+    // line, so one value never produces two findings. One entropy finding per
+    // line: the first credential-looking assignment wins.
     if (options.entropy && !known) {
-      if (parts && looksLikeSecretKey(parts.key) && looksHighEntropy(parts.value)) {
+      const guess = pairs.find(
+        (pair) => looksLikeSecretKey(pair.key) && looksHighEntropy(pair.value),
+      );
+      if (guess) {
         leaks.push({
           file,
           line: i + 1,
           kind: "high-entropy-string",
-          key: parts.key,
+          key: guess.key,
           fingerprint: lineFingerprint(line),
         });
       }
