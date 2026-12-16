@@ -15,8 +15,14 @@ export function loadSchema(cwd: string, explicit?: string): LoadedSchema {
     const path = resolve(cwd, name);
     if (!existsSync(path)) continue;
     let raw: unknown;
+    let content: string;
     try {
-      raw = JSON.parse(readFileSync(path, "utf8"));
+      content = readFileSync(path, "utf8");
+    } catch (error) {
+      throw new Error(`${name}: cannot read schema (${(error as Error).message})`);
+    }
+    try {
+      raw = JSON.parse(content);
     } catch (error) {
       throw new Error(`${name}: invalid JSON (${(error as Error).message})`);
     }
