@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { parseEnv } from "./parse.js";
-import { loadEnvFile, loadSchema, walkScanFiles } from "./project.js";
+import { loadEnvFile, loadSchema, readTextFile, walkScanFiles } from "./project.js";
 import {
   exampleFromSchema,
   typesFromSchema,
@@ -167,9 +167,9 @@ export function diffEnv(input: DiffEnvInput = {}): DiffEnvOutput {
   if (!existsSync(examplePath)) {
     throw new Error(`missing ${exampleName}`);
   }
-  const example = parseEnv(readFileSync(examplePath, "utf8"));
+  const example = parseEnv(readTextFile(examplePath, exampleName));
   const envPath = resolve(root, envName);
-  const env = existsSync(envPath) ? parseEnv(readFileSync(envPath, "utf8")) : {};
+  const env = existsSync(envPath) ? parseEnv(readTextFile(envPath, envName)) : {};
   const { missing, extra } = diffExample(Object.keys(example), Object.keys(env));
   return {
     ok: missing.length === 0,
