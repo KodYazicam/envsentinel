@@ -77,6 +77,15 @@ describe("envsentinel mcp tools", () => {
     expect(result.leaks[0]?.kind).toBe("openai-key");
   });
 
+  it("does not expose line fingerprints in scan results", () => {
+    const text = scanSecrets({ text: `TOKEN=${FAKE_OPENAI_KEY}\n` });
+    expect(text.leaks).toEqual([{ file: "<text>", line: 1, kind: "openai-key", key: "TOKEN" }]);
+
+    const tree = scanSecrets({ root: fixture() });
+    for (const leak of tree.leaks) expect(Object.keys(leak).sort()).not.toContain("fingerprint");
+    expect(JSON.stringify(tree)).not.toContain("fingerprint");
+  });
+
   it("rejects a missing or non-directory scan root instead of reporting a clean scan", () => {
     const root = mkdtempSync(join(tmpdir(), "envsentinel-mcp-scan-root-"));
     expect(() => scanSecrets({ root: join(root, "nope") })).toThrow(/scan root not found/);
