@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { run } from "../src/cli.js";
 import { parseEnv } from "../src/parse.js";
+import { FAKE_OPENAI_KEY } from "./fixtures.js";
 
 function capture(fn: () => number): { code: number; out: string[]; err: string[] } {
   const out: string[] = [];
@@ -104,7 +105,7 @@ describe("check --fix", () => {
 describe("cli argument parsing", () => {
   it("uses the positional target after a flag for scan", () => {
     const root = mkdtempSync(join(tmpdir(), "envsentinel-cli-scan-"));
-    writeFileSync(join(root, ".env"), "TOKEN=sk-abcdefghijklmnopqrstuvwxyz123456\n");
+    writeFileSync(join(root, ".env"), `TOKEN=${FAKE_OPENAI_KEY}\n`);
     mkdirSync(join(root, "safe"));
     writeFileSync(join(root, "safe", "ok.env"), "PORT=1\n");
 
