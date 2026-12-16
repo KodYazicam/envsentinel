@@ -86,6 +86,16 @@ describe("envsentinel mcp tools", () => {
     expect(JSON.stringify(tree)).not.toContain("fingerprint");
   });
 
+  it("skips excluded paths during a tree scan", () => {
+    const root = fixture();
+    writeFileSync(join(root, "other.env"), `OTHER=${FAKE_OPENAI_KEY}\n`);
+    const all = scanSecrets({ root });
+    expect(all.leaks.map((leak) => leak.file).sort()).toEqual(["leak.env", "other.env"]);
+
+    const filtered = scanSecrets({ root, exclude: ["leak.env"] });
+    expect(filtered.leaks.map((leak) => leak.file)).toEqual(["other.env"]);
+  });
+
   it("rejects a missing or non-directory scan root instead of reporting a clean scan", () => {
     const root = mkdtempSync(join(tmpdir(), "envsentinel-mcp-scan-root-"));
     expect(() => scanSecrets({ root: join(root, "nope") })).toThrow(/scan root not found/);
