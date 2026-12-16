@@ -5,6 +5,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `scan --sarif` prints a SARIF 2.1.0 log (one run, one rule per leak kind,
+  file/line locations) for GitHub code scanning and other SARIF consumers.
+  `sarifFromLeaks` is exported from the library. `--sarif` and `--json` are
+  mutually exclusive.
+
 ## [1.1.0] - 2026-12-16
 
 ### Added
