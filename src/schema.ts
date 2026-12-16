@@ -252,8 +252,10 @@ export function exampleFromSchema(schema: EnvSchema): string {
   ].filter(Boolean);
   for (const [key, field] of Object.entries(schema.fields)) {
     if (field.description) lines.push(commentLine(field.description));
+    // An empty default is no better than no default: check treats an empty
+    // value as missing, so the generated line would not validate.
     const placeholder =
-      field.default ??
+      field.default ||
       placeholderFor(key, field);
     lines.push(`${key}=${formatEnvValue(placeholder)}`);
   }
@@ -306,12 +308,19 @@ function placeholderFor(key: string, field: FieldSchema): string {
       return "0";
     case "email":
       return "dev@example.com";
-    case "enum":
-      return field.values?.[0] ?? "";
+    case "enum": {
+      // An empty enum value is valid in the schema but counts as missing in
+      // check, so prefer the first non-empty value for the example.
+      const values = field.values ?? [];
+      return values.find((value) => value !== "") ?? values[0] ?? "";
+    }
     case "json":
       return "{}";
     default:
-      return field.secret ? "change-me" : "";
+      // check rejects an empty required variable, so a plain required string
+      // gets the same non-empty placeholder as a secret. Optional strings can
+      // stay empty.
+      return field.secret || field.required !== false ? "change-me" : "";
   }
 }
 
