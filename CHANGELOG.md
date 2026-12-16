@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   checks the publishable tarball with `npm pack --dry-run`.
 - CI smoke-tests the composite GitHub Action against this repository's
   `.env.example`.
+- Test secrets come from a shared runtime-assembled fixture, and CI runs
+  `envsentinel scan .` so the repository stays clean under its own scanner.
 - `parseSchema` now validates field metadata (`required`, `secret`, `default`,
   `values`, `description`) and rejects defaults that do not coerce for their
   type. `values` is only accepted on enum fields, and duplicate enum values are

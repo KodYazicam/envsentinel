@@ -10,6 +10,7 @@ import {
   validateEnvironment,
 } from "../src/mcp-tools.js";
 import { createMcpServer } from "../src/mcp.js";
+import { FAKE_OPENAI_KEY } from "./fixtures.js";
 
 function fixture(): string {
   const root = mkdtempSync(join(tmpdir(), "envsentinel-mcp-"));
@@ -32,7 +33,7 @@ function fixture(): string {
     "PORT=4000\nDATABASE_URL=https://db.local\n",
   );
   writeFileSync(join(root, ".env.example"), "PORT=0\nDATABASE_URL=postgres://user:pass@localhost:5432/app\n");
-  writeFileSync(join(root, "leak.env"), "TOKEN=sk-abcdefghijklmnopqrstuvwxyz123456\n");
+  writeFileSync(join(root, "leak.env"), `TOKEN=${FAKE_OPENAI_KEY}\n`);
   return root;
 }
 
@@ -70,7 +71,7 @@ describe("envsentinel mcp tools", () => {
   });
 
   it("scans text without touching the filesystem", () => {
-    const result = scanSecrets({ text: "TOKEN=sk-abcdefghijklmnopqrstuvwxyz123456\n" });
+    const result = scanSecrets({ text: `TOKEN=${FAKE_OPENAI_KEY}\n` });
     expect(result.root).toBeNull();
     expect(result.leaks[0]?.file).toBe("<text>");
     expect(result.leaks[0]?.kind).toBe("openai-key");
