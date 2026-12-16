@@ -43,11 +43,32 @@ function unquote(value: string): string | undefined {
   return undefined;
 }
 
+/**
+ * Find the closing quote on a line. Each line is scanned from an unescaped
+ * boundary: a trailing backslash escapes the inserted newline, not the first
+ * character of the next line, so no escape state has to cross the call.
+ */
+function closeQuote(value: string, quote: string, from: number): number {
+  if (quote === "'") return value.indexOf("'", from);
+  let escaped = false;
+  for (let i = from; i < value.length; i += 1) {
+    const char = value[i];
+    if (escaped) {
+      escaped = false;
+    } else if (char === "\\") {
+      escaped = true;
+    } else if (char === '"') {
+      return i;
+    }
+  }
+  return -1;
+}
+
 export function parseEnv(source: string): EnvMap {
   const out: EnvMap = {};
   const lines = source.split(/\r?\n/);
-  for (const raw of lines) {
-    const line = raw.trim();
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i].trim();
     if (!line || line.startsWith("#")) continue;
     const cleaned = line.startsWith("export ") ? line.slice(7).trim() : line;
     const eq = cleaned.indexOf("=");
@@ -57,6 +78,19 @@ export function parseEnv(source: string): EnvMap {
     const rawValue = cleaned.slice(eq + 1);
     let value = rawValue.trim();
     if (value[0] === '"' || value[0] === "'") {
+      const quote = value[0];
+      // Consume continuation lines until the quote closes. The newline stays
+      // in the value, and lines inside the quotes are never parsed as entries.
+      // Each line is scanned once with the carried escape state, so the whole
+      // parse stays linear even for a huge unterminated value.
+      const parts = [value];
+      let closed = closeQuote(value, quote, 1);
+      while (closed < 0 && i + 1 < lines.length) {
+        i += 1;
+        parts.push(lines[i]);
+        closed = closeQuote(lines[i], quote, 0);
+      }
+      value = parts.join("\n");
       const parsed = unquote(value);
       if (parsed !== undefined) value = parsed;
     } else if (rawValue.length > 0 && isWhitespace(rawValue[0]) && value.startsWith("#")) {
