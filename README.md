@@ -316,6 +316,8 @@ A known false positive can be suppressed in place, in any comment syntax: `envse
 DEMO_TOKEN=not-a-real-token # envsentinel-ignore
 ```
 
+Comment lines are scanned like any other line: a commented-out secret (`# OPENAI_API_KEY=...`) is still committed to git, so it is still reported. Use the ignore markers for intentional examples.
+
 ## GitHub Action
 
 ```yaml
