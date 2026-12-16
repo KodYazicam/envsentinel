@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `default`, `description`/`title`, `writeOnly`, and `x-envsentinel.secret`.
   Structural keywords (`$ref`, composition, ...) are rejected; other
   assertions are documented as not enforced.
+- Secret scan coverage for GitLab PAT/runner tokens, Hugging Face,
+  DigitalOcean, SendGrid, Shopify, Square, Linear, and Slack app-level
+  tokens, each with a positive and a negative fixture.
+- Provider-aware `.env.example` placeholders for common URL keys (database,
+  Supabase, Sentry, GitHub, GitLab, OpenAI, Anthropic, Stripe, Slack, Discord).
+- The recursive scan skips more build and vendor output directories (`out`,
+  `target`, `.svelte-kit`, `.angular`, `bower_components`, ...).
 - `check --fix`: appends missing keys that declare a `default` to the env file
   (creating it if needed) before validating. Existing lines and keys are kept,
   values are escaped, and only key names are reported. `--json` includes a
