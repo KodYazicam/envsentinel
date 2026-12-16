@@ -9,6 +9,7 @@ import { sarifFromLeaks } from "./sarif.js";
 import { isExcludedPath, loadSchema, loadEnvEntries, readTextFile, walkScanFiles } from "./project.js";
 import { stagedScanFiles } from "./git.js";
 import { loadWorkspace } from "./workspace.js";
+import { readStdin } from "./stdin.js";
 import { defaultSchemaName, schemaFromEnv } from "./init.js";
 import { invokedDirectly } from "./main.js";
 import { packageVersion } from "./version.js";
@@ -22,7 +23,7 @@ Nothing is uploaded. There is no cloud.
 
 Usage:
   envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json | --github] [--workspace]
-  envsentinel scan [dir] [--exclude path]... [--staged] [--json | --sarif | --github] [--baseline file | --write-baseline file]
+  envsentinel scan [dir | -] [--exclude path]... [--staged] [--json | --sarif | --github] [--baseline file | --write-baseline file]
   envsentinel example [--schema file] [-o .env.example] [--check] [--workspace]
   envsentinel types [--schema file] [-o env.d.ts] [--check] [--workspace]
   envsentinel diff [--example .env.example] [--env .env] [--json] [--workspace]
@@ -58,6 +59,9 @@ scan:
   directory; repeat the flag for more paths).
   --staged scans the content staged in git (the index) instead of the
   working tree, for a pre-commit hook; it cannot be combined with a target.
+  A target of - reads stdin instead of a file (reported as <stdin>); it
+  cannot be combined with --staged or --exclude. ./- still scans a file
+  named -.
   --json prints one JSON object with the leak list (no secret values).
   --sarif prints a SARIF 2.1.0 log instead, for GitHub code scanning.
   --github prints GitHub Actions annotations instead (one ::error per leak,
@@ -634,23 +638,28 @@ export function run(argv: string[], cwd = process.cwd()): number {
         baseline = loadBaseline(baselinePath, baselineName);
       }
       const positional = parsed.positionals[0];
-      const target = resolve(cwd, positional ?? ".");
+      // `-` reads stdin, like cat or grep; a real file named `-` is ./-
+      const stdin = positional === "-";
       const staged = has("--staged");
       if (staged && parsed.positionals.length > 0) {
         throw new Error("--staged cannot be combined with a scan target");
       }
-      if (!staged && !existsSync(target)) {
+      const excludes = all("--exclude").map((path) => resolve(cwd, path));
+      if (stdin && excludes.length > 0) {
+        throw new Error("scan - cannot be combined with --exclude");
+      }
+      const target = resolve(cwd, positional ?? ".");
+      if (!stdin && !staged && !existsSync(target)) {
         console.error(`scan target not found: ${positional ?? "."}`);
         return 1;
       }
-      const stat = staged ? undefined : statSync(target);
+      const stat = stdin || staged ? undefined : statSync(target);
       if (stat && !stat.isDirectory() && !stat.isFile()) {
         // Reading a FIFO, socket, or device can block forever.
         console.error(`scan target is not a file or directory: ${positional ?? "."}`);
         return 1;
       }
       const explicitFile = stat?.isFile() ?? false;
-      const excludes = all("--exclude").map((path) => resolve(cwd, path));
       let scanned = 0;
       const leaks: FingerprintedLeak[] = [];
       const scanSource = (label: string, source: string): void => {
@@ -659,7 +668,9 @@ export function run(argv: string[], cwd = process.cwd()): number {
         scanned += 1;
         leaks.push(...scanTextWithFingerprints(label, source));
       };
-      if (staged) {
+      if (stdin) {
+        scanSource("<stdin>", readStdin());
+      } else if (staged) {
         for (const file of stagedScanFiles(cwd)) {
           if (isExcludedPath(file.path, excludes)) continue;
           if (!isScannableFile(basename(file.path))) continue;
