@@ -70,6 +70,15 @@ describe("walkScanFiles", () => {
     );
   });
 
+  it("skips lockfiles and documented example files while walking", () => {
+    const root = temp("walk-skip");
+    writeFileSync(join(root, "package-lock.json"), "");
+    writeFileSync(join(root, ".env.example"), "");
+    writeFileSync(join(root, ".env"), "");
+
+    expect(walkScanFiles(root)).toEqual([join(root, ".env")]);
+  });
+
   it("returns the accumulator for an unreadable directory", () => {
     expect(walkScanFiles(join(temp("walk-missing"), "nope"))).toEqual([]);
   });
