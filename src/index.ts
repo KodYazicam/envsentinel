@@ -11,6 +11,7 @@ export {
   type Issue,
 } from "./schema.js";
 export { scanText, diffExample, shouldScanFile, shouldSkipDir, type Leak } from "./scan.js";
+export { sarifFromLeaks, type SarifLog } from "./sarif.js";
 export { schemaFromEnv, inferField } from "./init.js";
 export { run as runCli } from "./cli.js";
 export { packageVersion } from "./version.js";

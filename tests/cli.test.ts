@@ -316,6 +316,27 @@ describe("cli command surface", () => {
     expect(report.leaks).toHaveLength(1);
   });
 
+  it("prints SARIF for scan --sarif with a quiet stderr", () => {
+    const dir = project({ fields: {} });
+    writeFileSync(join(dir, "leak.env"), `TOKEN=${FAKE_OPENAI_KEY}\n`);
+    const result = capture(() => run(["scan", "--sarif"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err).toEqual([]);
+    const log = JSON.parse(result.out.join("\n"));
+    expect(log.version).toBe("2.1.0");
+    expect(log.runs[0].results).toHaveLength(1);
+    expect(log.runs[0].results[0].ruleId).toBe("openai-key");
+    expect(log.runs[0].results[0].locations[0].physicalLocation.region.startLine).toBe(1);
+    expect(result.out.join("\n")).not.toContain(FAKE_OPENAI_KEY);
+  });
+
+  it("rejects --json together with --sarif", () => {
+    const dir = project({ fields: {} });
+    const result = capture(() => run(["scan", "--json", "--sarif"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("choose one of --json or --sarif");
+  });
+
   it("does not count unreadable files as scanned", () => {
     // root can read mode-000 files, so the failure cannot be simulated there.
     if (process.getuid?.() === 0) return;
