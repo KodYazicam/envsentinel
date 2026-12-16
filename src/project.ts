@@ -2,7 +2,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseEnv, type EnvMap } from "./parse.js";
 import { parseSchema, type EnvSchema } from "./schema.js";
-import { shouldScanFile, shouldSkipDir } from "./scan.js";
+import { isScannableFile, shouldSkipDir } from "./scan.js";
 
 export interface LoadedSchema {
   schema: EnvSchema;
@@ -59,10 +59,7 @@ export function walkScanFiles(dir: string, acc: string[] = []): string[] {
     if (entry.isSymbolicLink()) continue;
     const abs = join(dir, entry.name);
     if (entry.isDirectory()) walkScanFiles(abs, acc);
-    else if (
-      (/\.(env|ts|js|mjs|cjs|json|yml|yaml|md|py)$/i.test(entry.name) || entry.name.startsWith(".env")) &&
-      shouldScanFile(entry.name)
-    ) {
+    else if (entry.isFile() && isScannableFile(entry.name)) {
       acc.push(abs);
     }
   }

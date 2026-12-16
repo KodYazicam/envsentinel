@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { invokedDirectly } from "../src/main.js";
 import { loadEnvFile, loadSchema, walkScanFiles } from "../src/project.js";
-import { scanText, shouldScanFile, shouldSkipDir } from "../src/scan.js";
+import { isScannableFile, scanText, shouldScanFile, shouldSkipDir } from "../src/scan.js";
 import { packageVersion } from "../src/version.js";
 
 function temp(prefix: string): string {
@@ -58,15 +58,37 @@ describe("walkScanFiles", () => {
     const root = temp("walk");
     mkdirSync(join(root, "src"));
     mkdirSync(join(root, "node_modules"));
-    writeFileSync(join(root, "a.env"), "");
-    writeFileSync(join(root, ".env.local"), "");
+    for (const name of [
+      "a.env",
+      ".env.local",
+      "notes.txt",
+      ".npmrc",
+      "server.pem",
+      "Dockerfile",
+      "Dockerfile.prod",
+      "image.png",
+      "archive.zip",
+    ]) {
+      writeFileSync(join(root, name), "");
+    }
     writeFileSync(join(root, "src", "b.ts"), "");
     writeFileSync(join(root, "src", "c.md"), "");
-    writeFileSync(join(root, "src", "d.txt"), "");
+    writeFileSync(join(root, "src", "app.sh"), "");
     writeFileSync(join(root, "node_modules", "e.js"), "");
 
-    expect(walkScanFiles(root).sort()).toEqual(
-      [join(root, "a.env"), join(root, ".env.local"), join(root, "src", "b.ts"), join(root, "src", "c.md")].sort(),
+    expect(walkScanFiles(root).map((file) => file.slice(root.length + 1)).sort()).toEqual(
+      [
+        ".env.local",
+        ".npmrc",
+        "Dockerfile",
+        "Dockerfile.prod",
+        "a.env",
+        "notes.txt",
+        "server.pem",
+        "src/app.sh",
+        "src/b.ts",
+        "src/c.md",
+      ].sort(),
     );
   });
 
@@ -85,6 +107,35 @@ describe("walkScanFiles", () => {
 });
 
 describe("scan helpers", () => {
+  it("recognises text extensions and secret-bearing file names", () => {
+    for (const name of [
+      "app.tsx",
+      "main.go",
+      "infra.tf",
+      "secrets.tfvars",
+      "server.pem",
+      "id_rsa",
+      ".netrc",
+      ".npmrc",
+      "Dockerfile",
+      "Dockerfile.prod",
+      ".env.production",
+      "settings.toml",
+      "config.properties",
+    ]) {
+      expect(isScannableFile(name)).toBe(true);
+    }
+    for (const name of [
+      "image.png",
+      "archive.zip",
+      "package-lock.json",
+      ".env.example",
+      "no-extension",
+    ]) {
+      expect(isScannableFile(name)).toBe(false);
+    }
+  });
+
   it("skips documented placeholder and lock files", () => {
     for (const file of [
       ".env.example",
