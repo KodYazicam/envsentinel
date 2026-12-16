@@ -248,7 +248,7 @@ Exit codes:
 
 ## What `check` actually reads
 
-1. Parse `--env` (default `.env`). Quoted values and `export KEY=` are supported. `#` comments are ignored.
+1. Parse `--env` (default `.env`). Quoted values and `export KEY=` are supported. `#` comments are ignored. A quoted value may span multiple lines (PEM keys, JSON blobs): the closing quote ends it, and lines inside are kept verbatim.
 2. Unless `--strict-file`, for keys **declared in the schema only**, fill gaps from `process.env` (CI-friendly). Extra OS env vars are **not** treated as unknown keys.
 3. Coerce + validate. Unknown keys that appear in the **file** are warnings, or errors with `--strict`.
 

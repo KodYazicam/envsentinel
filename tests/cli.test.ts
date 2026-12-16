@@ -213,6 +213,14 @@ describe("cli command surface", () => {
     expect(result.err.join("\n")).toContain(".env: cannot read env file");
   });
 
+  it("checks a multi-line quoted value from .env", () => {
+    const dir = project({ fields: { CONFIG: { type: "json", required: true } } });
+    writeFileSync(join(dir, ".env"), `CONFIG='{\n  "a": 1\n}'\n`);
+    const result = capture(() => run(["check"], dir));
+    expect(result.code).toBe(0);
+    expect(result.out.join("\n")).toContain("ok  1 variables");
+  });
+
   it("fills missing schema keys from process.env", () => {
     const key = "ENVSENTINEL_CLI_FROM_OS";
     const dir = project({ fields: { [key]: { type: "string", required: true } } });
