@@ -130,3 +130,71 @@ describe("cli argument parsing", () => {
     expect(result.out.join("\n")).toContain("Usage:");
   });
 });
+
+describe("cli command surface", () => {
+  it("prints the version", () => {
+    const result = capture(() => run(["--version"]));
+    expect(result.code).toBe(0);
+    expect(result.out.join("\n")).toMatch(/^\d+\.\d+\.\d+$/m);
+  });
+
+  it("prints MCP help and refuses to run the stdio server through run()", () => {
+    const help = capture(() => run(["mcp", "--help"]));
+    expect(help.code).toBe(0);
+    expect(help.out.join("\n")).toContain("Model Context Protocol server");
+
+    const refused = capture(() => run(["mcp"]));
+    expect(refused.code).toBe(1);
+    expect(refused.err.join("\n")).toContain("stdio server");
+  });
+
+  it("rejects an unknown command", () => {
+    const result = capture(() => run(["nope"]));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("unknown command: nope");
+  });
+
+  it("fails diff when the example file is missing", () => {
+    const dir = project({ fields: {} });
+    const result = capture(() => run(["diff"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("missing .env.example");
+  });
+
+  it("keeps diff successful when there are only extra keys", () => {
+    const dir = project({ fields: {} });
+    writeFileSync(join(dir, ".env.example"), "A=1\n");
+    writeFileSync(join(dir, ".env"), "A=1\nB=2\n");
+    const result = capture(() => run(["diff"], dir));
+    expect(result.code).toBe(0);
+    expect(result.err.join("\n")).toContain("extra    B");
+  });
+
+  it("prints the success line for a clean scan", () => {
+    const dir = project({ fields: {} });
+    writeFileSync(join(dir, "ok.env"), "PORT=1\n");
+    const result = capture(() => run(["scan"], dir));
+    expect(result.code).toBe(0);
+    expect(result.out.join("\n")).toContain("no secrets found");
+  });
+
+  it("fills missing schema keys from process.env", () => {
+    const key = "ENVSENTINEL_CLI_FROM_OS";
+    const dir = project({ fields: { [key]: { type: "string", required: true } } });
+    const previous = process.env[key];
+    process.env[key] = "from-os";
+    try {
+      expect(capture(() => run(["check"], dir)).code).toBe(0);
+      expect(capture(() => run(["check", "--strict-file"], dir)).code).toBe(1);
+    } finally {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    }
+  });
+
+  it("prints general help for a subcommand -h", () => {
+    const result = capture(() => run(["scan", "-h"]));
+    expect(result.code).toBe(0);
+    expect(result.out.join("\n")).toContain("Usage:");
+  });
+});

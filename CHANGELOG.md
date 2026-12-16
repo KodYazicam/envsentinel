@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `envsentinel scan .` so the repository stays clean under its own scanner.
 - Regenerated `.env.example` from the current schema; CI now diffs the generated
   example so it cannot drift again.
+- Added CLI command-surface tests (version, MCP help/refusal, unknown command,
+  diff paths, clean scan, `process.env` filling), bringing coverage to 91.09%
+  statements / 86.12% branches / 92.91% lines.
 - `parseSchema` now validates field metadata (`required`, `secret`, `default`,
   `values`, `description`) and rejects defaults that do not coerce for their
   type. `values` is only accepted on enum fields, and duplicate enum values are
