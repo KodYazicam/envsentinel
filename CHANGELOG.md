@@ -5,6 +5,79 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-16
+
+Six changes close the gap between the CLI, the GitHub Action, and the MCP
+server: staged-only scanning for pre-commit hooks, machine-readable `diff`
+output, four new Action inputs, two more secret providers, and fixes for
+SARIF artifact URIs and nullable JSON Schema enums.
+
+### Added
+
+- `scan --staged` reads the index content of every added, copied, modified,
+  or renamed file (`git diff --cached`) for pre-commit hooks, not the working
+  tree: an unstaged edit can neither hide a staged secret nor invent one, and
+  untracked files are ignored. Content is read through the index blob id, so
+  paths containing `:` or starting with `-` are safe, and deleted or
+  conflicted paths are skipped. Paths are reported relative to the current
+  directory, the built-in skip list, `--exclude`, `--json` / `--sarif` /
+  `--github`, and baselines all keep working, a positional target is refused,
+  and running outside a git repository fails with a clear message.
+  ([#88](https://github.com/KodYazicam/envsentinel/pull/88), closes
+  [#87](https://github.com/KodYazicam/envsentinel/issues/87))
+- `diff --json` prints one object, `{ ok, example, env, missing, extra }` -
+  the exact shape the MCP `diff_env` tool already returns - with quiet
+  stderr, and `diff --workspace --json` prints a single aggregate
+  `{ ok, packages }` document (or `{ package, ok: false, error }` when a
+  package cannot load) instead of one object per package. Human output and
+  exit codes are unchanged.
+  ([#90](https://github.com/KodYazicam/envsentinel/pull/90), closes
+  [#89](https://github.com/KodYazicam/envsentinel/issues/89))
+- The GitHub Action gains four inputs that mirror the CLI: `annotations`
+  (`--github` for check and scan), `exclude` (newline-separated
+  `scan --exclude` paths), `baseline` (`scan --baseline`), and `workspace`
+  (`check --workspace`). The README documents every input in a table with an
+  example, and the CI smoke test exercises the new inputs.
+  ([#92](https://github.com/KodYazicam/envsentinel/pull/92), closes
+  [#91](https://github.com/KodYazicam/envsentinel/issues/91))
+- `aws-access-key` now matches `ASIA` as well as `AKIA`, covering STS,
+  Lambda, and assumed-role temporary credentials, and a new
+  `discord-webhook` pattern detects
+  `https://discord.com/api/webhooks/<id>/<token>` (and `discordapp.com`).
+  Positive and negative fixtures cover both, and the README and `--help`
+  provider lists include Discord.
+  ([#98](https://github.com/KodYazicam/envsentinel/pull/98), closes
+  [#97](https://github.com/KodYazicam/envsentinel/issues/97))
+
+### Fixed
+
+- SARIF `artifactLocation.uri` values are now percent-encoded per path
+  segment (after normalizing `\` to `/`), so spaces, `#`, `?`, `%`, and
+  non-ASCII characters produce a valid RFC 3986 URI reference and `#` no
+  longer turns the rest of a file name into a fragment. Simple paths are
+  byte-for-byte unchanged, and a lone surrogate in a hand-built API string is
+  encoded as U+FFFD instead of making `encodeURIComponent` throw.
+  ([#94](https://github.com/KodYazicam/envsentinel/pull/94), closes
+  [#93](https://github.com/KodYazicam/envsentinel/issues/93))
+- JSON Schema import now accepts nullable enums:
+  `{ "type": ["string", "null"], "enum": ["development", null] }` imports as
+  `["development"]` instead of failing. An enum that only allows `null`, and
+  `const: null`, are rejected with a clear message because an env value is
+  always a string.
+  ([#96](https://github.com/KodYazicam/envsentinel/pull/96), closes
+  [#95](https://github.com/KodYazicam/envsentinel/issues/95))
+
+### Pull requests
+
+- [#88 - feat: scan staged files for pre-commit hooks (--staged)](https://github.com/KodYazicam/envsentinel/pull/88)
+- [#90 - feat: diff --json output (aggregate in workspace mode)](https://github.com/KodYazicam/envsentinel/pull/90)
+- [#92 - feat(action): annotations, exclude, baseline, and workspace inputs](https://github.com/KodYazicam/envsentinel/pull/92)
+- [#94 - fix(sarif): percent-encode artifact URIs](https://github.com/KodYazicam/envsentinel/pull/94)
+- [#96 - fix(json-schema): accept nullable enums](https://github.com/KodYazicam/envsentinel/pull/96)
+- [#98 - feat(scan): detect ASIA AWS keys and Discord webhooks](https://github.com/KodYazicam/envsentinel/pull/98)
+
+**Full changelog:** [v1.4.0...v1.5.0](https://github.com/KodYazicam/envsentinel/compare/v1.4.0...v1.5.0)
+
 ## [1.4.0] - 2026-12-16
 
 Two new scan surfaces and three fixes: `scan` can emit GitHub Actions
