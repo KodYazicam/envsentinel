@@ -5,6 +5,8 @@ export interface EnvMap {
 export interface EnvEntry {
   key: string;
   value: string;
+  /** 1-based line of the assignment in the source (the first line of a multi-line value). */
+  line?: number;
   /** Comment lines directly above the assignment, joined with spaces. */
   description?: string;
 }
@@ -122,6 +124,9 @@ export function parseEnvEntries(source: string): EnvEntry[] {
       comments.length = 0;
       continue;
     }
+    // Continuation lines of a multi-line value advance `i`; remember where
+    // the assignment starts.
+    const startLine = i + 1;
     const rawValue = cleaned.slice(eq + 1);
     let value = rawValue.trim();
     if (value[0] === '"' || value[0] === "'") {
@@ -156,6 +161,7 @@ export function parseEnvEntries(source: string): EnvEntry[] {
     entries.push({
       key,
       value,
+      line: startLine,
       ...(comments.length > 0 ? { description: comments.join(" ") } : {}),
     });
     comments.length = 0;
