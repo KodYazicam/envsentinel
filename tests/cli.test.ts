@@ -100,6 +100,15 @@ describe("check --fix", () => {
     expect(capture(() => run(["check", "--fix"], dir)).code).toBe(1);
     expect(existsSync(join(dir, ".env"))).toBe(false);
   });
+
+  it("prefixes write errors with the env file name", () => {
+    const dir = project({ fields: { A: { type: "string", default: "1" } } });
+
+    const result = capture(() => run(["check", "--fix", "--env", "missing/.env"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("missing/.env: cannot write env file");
+    expect(result.err.join("\n")).not.toMatch(/^ENOENT/m);
+  });
 });
 
 describe("cli argument parsing", () => {
