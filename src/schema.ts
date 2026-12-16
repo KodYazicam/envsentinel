@@ -10,6 +10,8 @@ export interface FieldSchema {
   values?: string[];
   secret?: boolean;
   description?: string;
+  /** Regular expression the raw value must match, before coercion. */
+  pattern?: string;
 }
 
 export interface EnvSchema {
@@ -29,7 +31,7 @@ export interface Issue {
 const TRUE = new Set(["1", "true", "yes", "on"]);
 const FALSE = new Set(["0", "false", "no", "off"]);
 const TYPES: EnvType[] = ["string", "number", "boolean", "url", "email", "enum", "json"];
-const FIELD_KEYS = new Set(["type", "required", "default", "values", "secret", "description"]);
+const FIELD_KEYS = new Set(["type", "required", "default", "values", "secret", "description", "pattern"]);
 const URL_SCHEMES = new Set(["http:", "https:", "postgres:", "postgresql:", "mysql:", "mongodb:", "mongo:", "redis:", "rediss:", "amqp:", "amqps:", "sqlite:"]);
 
 function isEmail(value: string): boolean {
@@ -102,6 +104,16 @@ export function parseSchema(raw: unknown, source = "schema"): EnvSchema {
     if (field.description !== undefined && typeof field.description !== "string") {
       throw new Error(`${label}: "description" must be a string`);
     }
+    if (field.pattern !== undefined) {
+      if (typeof field.pattern !== "string") {
+        throw new Error(`${label}: "pattern" must be a string`);
+      }
+      try {
+        new RegExp(field.pattern);
+      } catch (error) {
+        throw new Error(`${label}: invalid "pattern" (${(error as Error).message})`);
+      }
+    }
     let values: string[] | undefined;
     if (field.values !== undefined) {
       if (!Array.isArray(field.values) || field.values.some((item) => typeof item !== "string")) {
@@ -126,6 +138,7 @@ export function parseSchema(raw: unknown, source = "schema"): EnvSchema {
       values,
       secret: field.secret as boolean | undefined,
       description: field.description as string | undefined,
+      pattern: field.pattern as string | undefined,
     };
     if (parsed.default !== undefined) {
       try {
@@ -144,6 +157,11 @@ export function parseSchema(raw: unknown, source = "schema"): EnvSchema {
 }
 
 export function coerce(value: string, field: FieldSchema): unknown {
+  // The pattern sees the value as written, before any type coercion, so it
+  // works for every field type ("^\\d+$" on a number field is meaningful).
+  if (field.pattern !== undefined && !new RegExp(field.pattern).test(value)) {
+    throw new Error(`does not match pattern ${field.pattern}`);
+  }
   switch (field.type) {
     case "number": {
       if (value.trim() === "") throw new Error("not a number");

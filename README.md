@@ -185,6 +185,7 @@ Field flags:
 - `default` — used when the key is absent or empty. It must be a string that coerces for the field type.
 - `secret` — placeholder becomes `change-me`.
 - `description` — comment above the example line. `*/` in descriptions cannot break generated TS comments.
+- `pattern` — a regular expression the raw value must match, checked before type coercion (so it works for every field type). An invalid regex, or a `default` that does not match, is a schema error.
 
 Field metadata is validated when the schema loads: `required` and `secret` must be booleans, `default` and `description` must be strings, `values` is only allowed on `enum` fields, and enum values must be unique strings. Generated `.env.example` lines are escaped, so a newline in a name, description, default, or enum value cannot add an assignment.
 
@@ -215,10 +216,11 @@ A standard [JSON Schema](https://json-schema.org) (Draft 2020-12) is accepted an
 | `type: object` / `array` | `json` |
 | `required: [...]` | `required: true` for those fields, `false` for the rest |
 | `default` | stringified (`3000`, `false`, `{"a":1}`) |
+| `pattern` | `pattern`, for string-typed properties (JSON Schema applies it to strings only) |
 | `description` or `title` | field description |
 | `writeOnly: true` or `x-envsentinel.secret: true` | `secret` |
 
-`type` arrays are accepted when at most one non-`null` type remains (`["string", "null"]`). Boolean property schemas are accepted too: `true` becomes an optional string field, while `false` (a property that can never have a value) is rejected. Structural keywords that would change which fields exist (`$ref`, `allOf`, `anyOf`, `oneOf`, `not`, `if`/`then`/`else`, `patternProperties`, ...) are rejected with a clear error. Other assertions (`pattern`, `minLength`, `minimum`, ...) are not enforced by envsentinel; use envsentinel's own schema language if you need that validation.
+`type` arrays are accepted when at most one non-`null` type remains (`["string", "null"]`). Boolean property schemas are accepted too: `true` becomes an optional string field, while `false` (a property that can never have a value) is rejected. Structural keywords that would change which fields exist (`$ref`, `allOf`, `anyOf`, `oneOf`, `not`, `if`/`then`/`else`, `patternProperties`, ...) are rejected with a clear error. Other assertions (`minLength`, `minimum`, ...) are not enforced by envsentinel; use envsentinel's own schema language (which now supports `pattern`) if you need that validation.
 
 ## CLI
 
