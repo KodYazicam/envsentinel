@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `scan --exclude <path>` (repeatable) skips extra files and directories,
+  resolved from the current directory; an explicitly named target that is
+  excluded is reported instead of silently passing. The MCP `scan_secrets`
+  tool accepts an `exclude` array relative to its root.
 - `scan --github` prints GitHub Actions annotations instead of the human
   report: one `::error` per leak with the escaped file path, line, kind, and
   variable name - never a value. It cannot be combined with `--json` or
