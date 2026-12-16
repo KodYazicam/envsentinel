@@ -4,6 +4,7 @@ import { resolve, relative } from "node:path";
 import { formatEnvValue, duplicateKeys, ownValue, parseEnv, setOwn } from "./parse.js";
 import { validateEnv, exampleFromSchema, typesFromSchema, type Issue } from "./schema.js";
 import { scanText, diffExample } from "./scan.js";
+import { sarifFromLeaks } from "./sarif.js";
 import { loadSchema, loadEnvEntries, readTextFile, walkScanFiles } from "./project.js";
 import { loadWorkspace } from "./workspace.js";
 import { defaultSchemaName, schemaFromEnv } from "./init.js";
@@ -19,7 +20,7 @@ Nothing is uploaded. There is no cloud.
 
 Usage:
   envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json] [--workspace]
-  envsentinel scan [dir] [--json]
+  envsentinel scan [dir] [--json | --sarif]
   envsentinel example [--schema file] [-o .env.example] [--workspace]
   envsentinel types [--schema file] [-o env.d.ts] [--workspace]
   envsentinel diff [--example .env.example] [--env .env] [--workspace]
@@ -49,6 +50,7 @@ scan:
   DigitalOcean / SendGrid / Shopify / Square / Linear / PEM shapes. Skips
   node_modules, .git, dist, .venv, vendor, lockfiles, and .env.example.
   --json prints one JSON object with the leak list (no secret values).
+  --sarif prints a SARIF 2.1.0 log instead, for GitHub code scanning.
 
 workspace:
   --workspace runs check, example, types, or diff in every package listed
@@ -273,7 +275,7 @@ const COMMAND_FLAGS: Record<string, FlagSpec> = {
     values: ["--schema", "--env"],
     booleans: ["--strict", "--strict-file", "--fix", "--json", "--workspace"],
   },
-  scan: { values: [], booleans: ["--json", "--workspace"] },
+  scan: { values: [], booleans: ["--json", "--sarif", "--workspace"] },
   example: { values: ["--schema", "-o", "--out"], booleans: ["--workspace"] },
   types: { values: ["--schema", "-o", "--out"], booleans: ["--workspace"] },
   diff: { values: ["--example", "--env"], booleans: ["--workspace"] },
@@ -431,6 +433,11 @@ export function run(argv: string[], cwd = process.cwd()): number {
       const explicitFile = stat.isFile();
       const files = stat.isDirectory() ? walkScanFiles(target) : [target];
       const json = has("--json");
+      const sarif = has("--sarif");
+      if (json && sarif) throw new Error("choose one of --json or --sarif");
+      // Both formats promise a single machine-readable document on stdout and
+      // nothing on stderr, so the human leak lines are suppressed for either.
+      const machine = json || sarif;
       let scanned = 0;
       let count = 0;
       const leaks: Array<{ file: string; line: number; kind: string; key?: string }> = [];
@@ -452,12 +459,16 @@ export function run(argv: string[], cwd = process.cwd()): number {
         const found = scanText(relative(cwd, file) || file, source);
         leaks.push(...found);
         count += found.length;
-        // --json promises one machine-readable object instead of the human
-        // report; keep stderr quiet so a wrapper can parse stdout safely.
-        if (json) continue;
+        // --json / --sarif promise one machine-readable object instead of the
+        // human report; keep stderr quiet so a wrapper can parse stdout safely.
+        if (machine) continue;
         for (const leak of found) {
           console.error(`secret  ${leak.file}:${leak.line}  ${leak.kind}${leak.key ? `  (${leak.key})` : ""}`);
         }
+      }
+      if (sarif) {
+        console.log(JSON.stringify(sarifFromLeaks(leaks, packageVersion()), null, 2));
+        return count === 0 ? 0 : 1;
       }
       if (json) {
         console.log(
