@@ -224,7 +224,7 @@ A standard [JSON Schema](https://json-schema.org) (Draft 2020-12) is accepted an
 
 ```bash
 envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json | --github]
-envsentinel scan [dir | -] [--exclude path]... [--staged | --since ref] [--json | --sarif | --github] [--baseline file | --write-baseline file]
+envsentinel scan [dir | -] [--exclude path]... [--staged | --since ref] [--entropy] [--json | --sarif | --github] [--baseline file | --write-baseline file]
 envsentinel example [--schema file] [-o | --out .env.example] [--check]
 envsentinel types [--schema file] [-o | --out env.d.ts] [--check]
 envsentinel diff [--example .env.example] [--env .env] [--json] [--workspace]
@@ -248,6 +248,7 @@ Default env file: `.env`.
 | `--exclude` | `scan` skips a file or directory (resolved from the current directory); repeat the flag for more paths |
 | `--staged` | `scan` reads the content staged in git (the index) instead of the working tree, for a pre-commit hook; cannot be combined with a target |
 | `--since` | `scan` reads only the working-tree files that differ from a git ref; cannot be combined with `--staged` or a target |
+| `--entropy` | `scan` also flags long random-looking values assigned to credential-like keys (a heuristic, off by default) |
 | `--baseline` | `scan` suppresses the findings recorded in a baseline file (same file, kind, and line fingerprint); only new findings fail the run |
 | `--write-baseline` | `scan` records the current findings into a baseline file instead of reporting them; `-` prints it to stdout |
 | `--check` | `example` / `types` verify that the output file is current instead of writing it (exit 1 when stale or missing) |
@@ -322,6 +323,12 @@ With `--github`, each leak becomes a GitHub Actions annotation (`::error file=..
 
 ```bash
 envsentinel scan . --github
+```
+
+`--entropy` adds a heuristic on top of the provider patterns: a long value (20+ characters) with high Shannon entropy assigned to a credential-looking key (`*_KEY`, `TOKEN`, `SECRET`, `PASSWORD`, ...) is reported as `high-entropy-string`, even when no provider pattern knows its format. It is off by default because it guesses: obvious placeholders, `$VAR` references, repeated filler, and sequential strings are skipped, and a line already matched by a provider pattern is not reported twice. Adopt it with a baseline in a repository that has legitimate random-looking values:
+
+```bash
+envsentinel scan . --entropy
 ```
 
 Extra paths can be skipped with a repeatable `--exclude` (a file or a whole directory, resolved from the current directory). It complements the built-in skip list, for example to ignore intentional fixture trees:

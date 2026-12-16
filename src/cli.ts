@@ -23,7 +23,7 @@ Nothing is uploaded. There is no cloud.
 
 Usage:
   envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json | --github] [--workspace]
-  envsentinel scan [dir | -] [--exclude path]... [--staged | --since ref] [--json | --sarif | --github] [--baseline file | --write-baseline file]
+  envsentinel scan [dir | -] [--exclude path]... [--staged | --since ref] [--entropy] [--json | --sarif | --github] [--baseline file | --write-baseline file]
   envsentinel example [--schema file] [-o .env.example] [--check] [--workspace]
   envsentinel types [--schema file] [-o env.d.ts] [--check] [--workspace]
   envsentinel diff [--example .env.example] [--env .env] [--json] [--workspace]
@@ -62,6 +62,8 @@ scan:
   --since scans only the working-tree files that differ from a git ref
   (committed, staged, or not; deletions are skipped); it cannot be
   combined with --staged or a target.
+  --entropy also flags long random-looking values assigned to credential-
+  like keys (a heuristic, off by default).
   A target of - reads stdin instead of a file (reported as <stdin>); it
   cannot be combined with --staged or --exclude. ./- still scans a file
   named -.
@@ -448,7 +450,7 @@ const COMMAND_FLAGS: Record<string, FlagSpec> = {
   },
   scan: {
     values: ["--baseline", "--write-baseline", "--exclude", "--since"],
-    booleans: ["--json", "--sarif", "--github", "--workspace", "--staged"],
+    booleans: ["--json", "--sarif", "--github", "--workspace", "--staged", "--entropy"],
   },
   example: { values: ["--schema", "-o", "--out"], booleans: ["--check", "--workspace"] },
   types: { values: ["--schema", "-o", "--out"], booleans: ["--check", "--workspace"] },
@@ -670,13 +672,14 @@ export function run(argv: string[], cwd = process.cwd()): number {
         return 1;
       }
       const explicitFile = stat?.isFile() ?? false;
+      const entropy = has("--entropy");
       let scanned = 0;
       const leaks: FingerprintedLeak[] = [];
       const scanSource = (label: string, source: string): void => {
         // Count what was actually read: an unreadable file in the tree is not
         // a scanned file, matching the MCP tool's accounting.
         scanned += 1;
-        leaks.push(...scanTextWithFingerprints(label, source));
+        leaks.push(...scanTextWithFingerprints(label, source, { entropy }));
       };
       if (stdin) {
         scanSource("<stdin>", readStdin());
