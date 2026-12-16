@@ -40,6 +40,8 @@ export interface ScanSecretsInput {
   /** Files or directories to skip, relative to root. */
   exclude?: string[];
   limit?: number;
+  /** Also flag high-entropy values assigned to credential-looking keys. */
+  entropy?: boolean;
 }
 
 export interface ScanSecretsOutput {
@@ -151,7 +153,7 @@ export function generateTypes(input: ProjectInput = {}): GeneratedOutput {
 export function scanSecrets(input: ScanSecretsInput = {}): ScanSecretsOutput {
   const limit = Math.max(1, Math.min(input.limit ?? DEFAULT_SCAN_LIMIT, 5_000));
   if (input.text !== undefined) {
-    const leaks = scanText("<text>", input.text).map(publicLeak);
+    const leaks = scanText("<text>", input.text, { entropy: input.entropy }).map(publicLeak);
     return {
       root: null,
       scannedFiles: 1,
@@ -179,7 +181,7 @@ export function scanSecrets(input: ScanSecretsInput = {}): ScanSecretsOutput {
       continue;
     }
     scannedFiles += 1;
-    leaks.push(...scanText(relative(root, file) || file, source).map(publicLeak));
+    leaks.push(...scanText(relative(root, file) || file, source, { entropy: input.entropy }).map(publicLeak));
   }
   return {
     root,
