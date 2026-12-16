@@ -161,7 +161,11 @@ export function run(argv: string[], cwd = process.cwd()): number {
           const block = Object.entries(defaults)
             .map(([key, value]) => `${key}=${formatEnvValue(value)}`)
             .join("\n");
-          writeFileSync(path, `${existing}${block}\n`);
+          try {
+            writeFileSync(path, `${existing}${block}\n`);
+          } catch (error) {
+            throw new Error(`${envName}: cannot write env file (${(error as Error).message})`);
+          }
           Object.assign(fileEnv, defaults);
           fixed.push(...Object.keys(defaults));
           if (!has("--json")) console.log(`fixed  ${fixed.join(", ")}`);
