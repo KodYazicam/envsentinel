@@ -14,7 +14,7 @@ Small, shippable steps. Upvote or comment on an issue if you want something move
 - [ ] Publish and document the GitHub Action
 - [x] JSON Schema Draft 2020-12 import
 - [x] Monorepo config (`envsentinel.workspace.json`)
-- [ ] Better placeholders for provider-specific URLs
+- [x] Better placeholders for provider-specific URLs
 
 ## Later
 
