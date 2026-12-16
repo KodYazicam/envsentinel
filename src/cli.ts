@@ -21,7 +21,7 @@ Nothing is uploaded. There is no cloud.
 
 Usage:
   envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json | --github] [--workspace]
-  envsentinel scan [dir] [--json | --sarif] [--baseline file | --write-baseline file]
+  envsentinel scan [dir] [--json | --sarif | --github] [--baseline file | --write-baseline file]
   envsentinel example [--schema file] [-o .env.example] [--check] [--workspace]
   envsentinel types [--schema file] [-o env.d.ts] [--check] [--workspace]
   envsentinel diff [--example .env.example] [--env .env] [--workspace]
@@ -55,6 +55,8 @@ scan:
   node_modules, .git, dist, .venv, vendor, lockfiles, and .env.example.
   --json prints one JSON object with the leak list (no secret values).
   --sarif prints a SARIF 2.1.0 log instead, for GitHub code scanning.
+  --github prints GitHub Actions annotations instead (one ::error per leak,
+  with the file, line, kind, and variable name; never a value).
   --baseline suppresses findings recorded in a baseline file (same file,
   kind, and line fingerprint), so only new findings fail the run;
   --write-baseline records the current findings into one instead
@@ -375,7 +377,7 @@ const COMMAND_FLAGS: Record<string, FlagSpec> = {
   },
   scan: {
     values: ["--baseline", "--write-baseline"],
-    booleans: ["--json", "--sarif", "--workspace"],
+    booleans: ["--json", "--sarif", "--github", "--workspace"],
   },
   example: { values: ["--schema", "-o", "--out"], booleans: ["--check", "--workspace"] },
   types: { values: ["--schema", "-o", "--out"], booleans: ["--check", "--workspace"] },
@@ -495,7 +497,9 @@ export function run(argv: string[], cwd = process.cwd()): number {
       throw new Error(`unexpected argument: ${parsed.positionals[0]}`);
     }
 
-    if (has("--json") && has("--github")) throw new Error("choose one of --json or --github");
+    if (cmd === "check" && has("--json") && has("--github")) {
+      throw new Error("choose one of --json or --github");
+    }
 
     if (has("--workspace")) {
       if (cmd === "check") {
@@ -528,14 +532,18 @@ export function run(argv: string[], cwd = process.cwd()): number {
       }
       const json = has("--json");
       const sarif = has("--sarif");
+      const github = has("--github");
       if (json && sarif) throw new Error("choose one of --json or --sarif");
+      if (github && (json || sarif)) {
+        throw new Error("choose one of --json, --sarif, or --github");
+      }
       const baselineName = flag("--baseline");
       const writeBaselineName = flag("--write-baseline");
       if (baselineName !== undefined && writeBaselineName !== undefined) {
         throw new Error("choose one of --baseline or --write-baseline");
       }
-      if (writeBaselineName !== undefined && (json || sarif)) {
-        throw new Error("--write-baseline cannot be combined with --json or --sarif");
+      if (writeBaselineName !== undefined && (json || sarif || github)) {
+        throw new Error("--write-baseline cannot be combined with --json, --sarif, or --github");
       }
       let baseline: Baseline | undefined;
       if (baselineName !== undefined) {
@@ -591,6 +599,16 @@ export function run(argv: string[], cwd = process.cwd()): number {
         : { kept: leaks, suppressed: 0 };
       // --json / --sarif promise one machine-readable object on stdout and
       // nothing on stderr, so the human lines are suppressed for either.
+      // --github is the same contract, with workflow commands instead.
+      if (github) {
+        for (const leak of kept) {
+          const message = `${leak.kind}${leak.key !== undefined ? ` (${leak.key})` : ""}`;
+          console.log(
+            `::error file=${escapeAnnotationProperty(leak.file)},line=${leak.line},title=envsentinel::${escapeAnnotation(message)}`,
+          );
+        }
+        return kept.length === 0 ? 0 : 1;
+      }
       if (!json && !sarif) {
         for (const leak of kept) {
           console.error(`secret  ${leak.file}:${leak.line}  ${leak.kind}${leak.key ? `  (${leak.key})` : ""}`);
