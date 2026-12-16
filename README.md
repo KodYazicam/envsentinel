@@ -361,7 +361,7 @@ envsentinel scan --since origin/main
 
 Committed, staged, and unstaged changes are all included (`git diff <ref>`), untracked and deleted files are not, and paths are reported relative to the current directory. The built-in skip list, `--exclude`, every output format, and baselines keep working. It cannot be combined with `--staged` or a positional target, and a ref that does not resolve fails with a clear error.
 
-A known false positive can be suppressed in place, in any comment syntax: `envsentinel-ignore` on the line, `envsentinel-ignore-next-line` on its own line above, or `envsentinel-ignore-file` anywhere in the file (usually the top). The markers are exact, case-sensitive words, and they stay visible in review diffs:
+A known false positive can be suppressed in place, in any comment syntax: `envsentinel-ignore` on the line, `envsentinel-ignore-next-line` on its own line above, or `envsentinel-ignore-file` at the start of a line (comment punctuation is allowed; usually the top). The markers are exact, case-sensitive words, and they stay visible in review diffs. A file that merely mentions `envsentinel-ignore-file` in prose is still scanned:
 
 ```bash
 DEMO_TOKEN=not-a-real-token # envsentinel-ignore
