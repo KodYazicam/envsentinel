@@ -56,15 +56,23 @@ export function inferField(key: string, value: string, description?: string): Fi
 }
 
 /**
+ * URL userinfo (`scheme://user:password@host`) is a credential even when no
+ * scanner pattern matches it, and it is a common way to paste a database URL
+ * into a comment.
+ */
+const URL_CREDENTIAL = /[a-z][a-z0-9+.-]*:\/\/[^\s/@]*@/i;
+
+/**
  * The description is committed inside env.schema.json, so it must never carry
  * a credential. A comment block that contains a secret-shaped token (checked
- * with the scanner) or an assignment (`KEY=value`, which can hold anything) is
- * dropped entirely; ordinary prose is kept.
+ * with the scanner), an assignment (`KEY=value`, which can hold anything), or
+ * a URL with embedded userinfo is dropped entirely; ordinary prose is kept.
  */
 function safeDescription(description: string | undefined): string | undefined {
   if (!description) return undefined;
   if (scanText("<comment>", description).length > 0) return undefined;
   if (/(?:^|\s)[A-Za-z_][A-Za-z0-9_]*\s*=/.test(description)) return undefined;
+  if (URL_CREDENTIAL.test(description)) return undefined;
   return description;
 }
 
