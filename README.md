@@ -239,7 +239,7 @@ Default env file: `.env`.
 
 | Flag | Meaning |
 | --- | --- |
-| `--strict` | Unknown keys in the env file are errors, not warnings |
+| `--strict` | Warnings (unknown keys, duplicate assignments) in the env file are errors, not warnings |
 | `--strict-file` | Do not fill missing schema keys from `process.env` |
 | `--fix` | `check` appends missing keys that have a `default` to the env file (created if absent), then validates. Only key names are reported |
 | `--json` | `check` / `scan` print one machine-readable JSON object instead of the human report |
@@ -288,7 +288,7 @@ Exit codes:
 
 | Command | `0` | `1` |
 | --- | --- | --- |
-| `check` | no errors (warnings still print unless `--strict`) | missing/invalid required fields, or `--strict` unknowns |
+| `check` | no errors (warnings still print unless `--strict`) | missing/invalid required fields, or warnings with `--strict` |
 | `scan` | no leaks | at least one leak |
 | `diff` | keys match, or only extras | missing keys from the example |
 | `example` / `types` | wrote the file | schema missing / I/O error |
@@ -298,7 +298,7 @@ Exit codes:
 
 1. Parse `--env` (default `.env`). Quoted values and `export KEY=` are supported. `#` comments are ignored. A quoted value may span multiple lines (PEM keys, JSON blobs): the closing quote ends it, and lines inside are kept verbatim.
 2. Unless `--strict-file`, for keys **declared in the schema only**, fill gaps from `process.env` (CI-friendly). Extra OS env vars are **not** treated as unknown keys.
-3. Coerce + validate. Unknown keys that appear in the **file** are warnings, or errors with `--strict`.
+3. Coerce + validate. Unknown keys that appear in the **file** are warnings, and so is a key assigned more than once (the last value wins) — or errors with `--strict`.
 
 With `--fix`, missing keys that declare a `default` are appended to the env file before validation (the file is created when needed). Existing lines and keys are preserved, values are escaped, and only key names are printed. `--json` adds a `fixed` array of those names.
 
