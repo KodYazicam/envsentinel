@@ -68,10 +68,10 @@ export function loadEnvEntries(cwd: string, name: string): EnvEntry[] {
 }
 
 export function loadEnvFile(cwd: string, name: string): EnvMap {
-  const out: EnvMap = {};
-  // A later assignment for the same key wins.
-  for (const entry of loadEnvEntries(cwd, name)) out[entry.key] = entry.value;
-  return out;
+  // A later assignment for the same key wins; fromEntries keeps "__proto__".
+  return Object.fromEntries(
+    loadEnvEntries(cwd, name).map((entry) => [entry.key, entry.value]),
+  );
 }
 
 export function walkScanFiles(dir: string, acc: string[] = []): string[] {
