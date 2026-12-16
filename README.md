@@ -24,6 +24,7 @@
 - **example** — generate `.env.example` (postgres URLs get `postgres://…`, not `https://example.com`)
 - **types** — generate `env.d.ts` (`Env` plus `ProcessEnv` string fields)
 - **diff** — compare `.env` against `.env.example` (the classic “works on my machine” bug)
+- **init** — infer a schema from an existing `.env` (types, required, secret-looking keys, comments as descriptions)
 
 ```bash
 npx @kodyazicam/envsentinel check
@@ -43,6 +44,7 @@ This is a **linter**, not a vault. A green `scan` does not mean “no secrets in
 - [Requirements](#requirements)
 - [Install](#install)
 - [Quick start](#quick-start)
+- [Bootstrap a schema](#bootstrap-a-schema)
 - [MCP server for AI agents](#mcp-server-for-ai-agents)
 - [Schema](#schema)
 - [CLI](#cli)
@@ -101,6 +103,18 @@ node dist/cli.js check
 5. `envsentinel types -o src/env.d.ts` so TypeScript knows the keys.
 
 Broken JSON in the schema is a **clear error**, not a stack trace. Unknown `type` values are rejected up front.
+
+## Bootstrap a schema
+
+Already have a `.env`? Infer the schema instead of writing it by hand:
+
+```bash
+envsentinel init                                  # writes env.schema.json from .env
+envsentinel init --env .env.local -o env.schema.json
+envsentinel init -o -                             # print to stdout
+```
+
+Types come from the values (`number`, `boolean`, `url`, `email`, `json`, otherwise `string`), keys that look secret get `"secret": true`, and comment lines directly above a key become its `description`. Values are **never** copied into the schema: an existing `.env` can hold production secrets while the schema is meant to be committed. An existing schema is only replaced with `--force`.
 
 ## MCP server for AI agents
 
@@ -214,6 +228,7 @@ envsentinel scan [dir] [--json]
 envsentinel example [--schema file] [-o | --out .env.example]
 envsentinel types [--schema file] [-o | --out env.d.ts]
 envsentinel diff [--example .env.example] [--env .env]
+envsentinel init [--env .env] [-o env.schema.json] [--force]
 envsentinel mcp
 envsentinel --help
 envsentinel --version
@@ -229,7 +244,8 @@ Default env file: `.env`.
 | `--fix` | `check` appends missing keys that have a `default` to the env file (created if absent), then validates. Only key names are reported |
 | `--json` | `check` / `scan` print one machine-readable JSON object instead of the human report |
 | `--workspace` | `check` / `example` / `types` / `diff` run in every package of `envsentinel.workspace.json` |
-| `-o, --out` | Output path for `example` / `types` (default `.env.example` / `env.d.ts`) |
+| `-o, --out` | Output path for `example` / `types` / `init` (default `.env.example` / `env.d.ts` / `env.schema.json`) |
+| `--force` | `init` replaces an existing schema file |
 
 Every value flag also accepts the `--flag=value` form, for example `--schema=env.schema.json` or `-o=env.d.ts`. Unknown options and unexpected positional arguments are errors, and `--` ends option parsing so a path that starts with `-` can still be scanned:
 
@@ -276,6 +292,7 @@ Exit codes:
 | `scan` | no leaks | at least one leak |
 | `diff` | keys match, or only extras | missing keys from the example |
 | `example` / `types` | wrote the file | schema missing / I/O error |
+| `init` | wrote the schema (or printed it) | env file missing, schema exists without `--force`, I/O error |
 
 ## What `check` actually reads
 

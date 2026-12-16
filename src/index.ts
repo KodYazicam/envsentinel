@@ -1,4 +1,4 @@
-export { parseEnv, stringifyEnv, type EnvMap } from "./parse.js";
+export { parseEnv, parseEnvEntries, stringifyEnv, type EnvMap, type EnvEntry } from "./parse.js";
 export {
   validateEnv,
   coerce,
@@ -11,5 +11,6 @@ export {
   type Issue,
 } from "./schema.js";
 export { scanText, diffExample, shouldScanFile, shouldSkipDir, type Leak } from "./scan.js";
+export { schemaFromEnv, inferField } from "./init.js";
 export { run as runCli } from "./cli.js";
 export { packageVersion } from "./version.js";
