@@ -54,7 +54,7 @@ export function createMcpServer(): McpServer {
         root: rootSchema,
         schema: schemaPathSchema,
         env: z.string().optional().describe("Env file path relative to root. Default: .env."),
-        strict: z.boolean().optional().describe("Treat unknown keys as errors. Default: false."),
+        strict: z.boolean().optional().describe("Treat warnings (unknown keys, duplicate assignments) as errors. Default: false."),
         strictFile: z
           .boolean()
           .optional()
