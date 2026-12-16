@@ -146,10 +146,6 @@ function isEnvKey(key: string): boolean {
   return true;
 }
 
-function assignmentKey(line: string): string | undefined {
-  return assignmentParts(line)?.key;
-}
-
 /**
  * The key and parsed value of an assignment line, with the same rules as the
  * env parser (`export`, quotes, inline comments). A commented-out assignment
@@ -202,6 +198,9 @@ const ENTROPY_THRESHOLD = 3.6;
  */
 export function looksHighEntropy(value: string): boolean {
   if (value.length < ENTROPY_MIN_LENGTH) return false;
+  // A path is a reference to a secret, not the secret: PRIVATE_KEY=id_rsa.pem
+  // must not be reported as a leaked value.
+  if (/^(?:[A-Za-z]:[\\/]|\/|\.{1,2}[\\/]|~[\\/])/.test(value)) return false;
   const lower = value.toLowerCase();
   if (/^[$<{]/.test(value)) return false; // $NAME, ${NAME}, <your-key>, {value}
   if (/(?:change|example|sample|placeholder|dummy|fake|test|your|todo|fixme|secret|password|token)/.test(lower)) {
@@ -271,7 +270,8 @@ export function scanTextWithFingerprints(
       continue;
     }
     if (directive === "line") continue;
-    const key = assignmentKey(line);
+    const parts = assignmentParts(line);
+    const key = parts?.key;
     let known = false;
     for (const { kind, regex } of SECRET_VALUE) {
       regex.lastIndex = 0;
@@ -283,7 +283,6 @@ export function scanTextWithFingerprints(
     // The fallback only runs when no provider pattern already explained the
     // line, so one value never produces two findings.
     if (options.entropy && !known) {
-      const parts = assignmentParts(line);
       if (parts && looksLikeSecretKey(parts.key) && looksHighEntropy(parts.value)) {
         leaks.push({
           file,
