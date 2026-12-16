@@ -113,6 +113,10 @@ export function createMcpServer(): McpServer {
           .max(5_000)
           .optional()
           .describe("Maximum leaks to return. Default: 500."),
+        entropy: z
+          .boolean()
+          .optional()
+          .describe("Also flag high-entropy values assigned to credential-looking keys. Default: false."),
       }),
       outputSchema: z.object({
         root: z.string().nullable(),
