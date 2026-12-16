@@ -72,10 +72,24 @@ function closeQuote(value: string, quote: string, from: number): number {
 }
 
 export function parseEnv(source: string): EnvMap {
-  const out: EnvMap = {};
-  // A later assignment for the same key wins, exactly as before.
-  for (const entry of parseEnvEntries(source)) out[entry.key] = entry.value;
-  return out;
+  // Object.fromEntries defines own properties, so a key named "__proto__" is
+  // stored like any other instead of changing the object's prototype. A later
+  // assignment for the same key wins, exactly as before.
+  return Object.fromEntries(parseEnvEntries(source).map((entry) => [entry.key, entry.value]));
+}
+
+/**
+ * Own-property read. A plain `record[key]` also returns members inherited from
+ * Object.prototype, so a key named "constructor" or "toString" that is not
+ * actually present would look assigned.
+ */
+export function ownValue<T>(record: Record<string, T>, key: string): T | undefined {
+  return Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
+/** Define an own data property, so a key named "__proto__" stays a key. */
+export function setOwn<T>(record: Record<string, T>, key: string, value: T): void {
+  Object.defineProperty(record, key, { value, enumerable: true, configurable: true, writable: true });
 }
 
 /**

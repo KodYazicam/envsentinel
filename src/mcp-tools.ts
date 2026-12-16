@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
-import { duplicateKeys, parseEnv } from "./parse.js";
+import { duplicateKeys, ownValue, parseEnv, setOwn } from "./parse.js";
 import { loadEnvEntries, loadSchema, readTextFile, walkScanFiles } from "./project.js";
 import {
   exampleFromSchema,
@@ -73,13 +73,16 @@ export function validateEnvironment(input: ValidateEnvInput = {}): ValidateEnvOu
   const loaded = loadSchema(root, input.schema);
   const envName = input.env ?? ".env";
   const entries = loadEnvEntries(root, envName);
-  const fileEnv: Record<string, string> = {};
-  for (const entry of entries) fileEnv[entry.key] = entry.value;
+  // Object.fromEntries defines own properties: a key named "__proto__" is kept.
+  const fileEnv: Record<string, string> = Object.fromEntries(
+    entries.map((entry) => [entry.key, entry.value]),
+  );
   const merged: Record<string, string | undefined> = { ...fileEnv };
   if (!(input.strictFile ?? true)) {
     for (const key of Object.keys(loaded.schema.fields)) {
-      if (merged[key] === undefined && process.env[key] !== undefined) {
-        merged[key] = process.env[key];
+      if (!Object.hasOwn(merged, key)) {
+        const fromProcess = ownValue(process.env, key);
+        if (fromProcess !== undefined) setOwn(merged, key, fromProcess);
       }
     }
   }
