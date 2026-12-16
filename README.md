@@ -256,7 +256,7 @@ Exit codes:
 
 With `--fix`, missing keys that declare a `default` are appended to the env file before validation (the file is created when needed). Existing lines and keys are preserved, values are escaped, and only key names are printed. `--json` adds a `fixed` array of those names.
 
-`scan` walks `.env*`, `.ts`, `.js`, `.mjs`, `.cjs`, `.json`, `.yml`, `.yaml`, `.py`, `.md`. It skips `node_modules`, `.git`, `dist`, `build`, `coverage`, `.venv`, `vendor`, `.env.example`, `.env.sample`, `.env.template`, and lockfiles so documented placeholders do not fail CI. With `--json` it prints one JSON object on stdout and nothing on stderr.
+`scan` walks text and source files: `.env*`, `.ts`/`.tsx`, `.js`/`.jsx`, `.mjs`/`.cjs`, `.json`, `.yml`/`.yaml`, `.toml`, `.ini`, `.properties`, `.xml`, `.md`, `.py`, `.sh`, `.go`, `.rs`, `.java`, `.rb`, `.php`, `.tf`/`.tfvars`, `.sql`, `.pem`/`.key`/`.crt`, and more, plus extensionless credential files (`Dockerfile`, `.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`, `.htpasswd`, `.pgpass`, `id_rsa`, `credentials`, `kubeconfig`, ...). It skips `node_modules`, `.git`, `dist`, `build`, `coverage`, `.venv`, `vendor`, `.env.example`, `.env.sample`, `.env.template`, and lockfiles so documented placeholders do not fail CI. With `--json` it prints one JSON object on stdout and nothing on stderr.
 
 ## GitHub Action
 
