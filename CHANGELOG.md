@@ -7,31 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-16
+
 ### Added
 
 - `scan --sarif` prints a SARIF 2.1.0 log (one run, one rule per leak kind,
   file/line locations) for GitHub code scanning and other SARIF consumers.
   `sarifFromLeaks` is exported from the library. `--sarif` and `--json` are
   mutually exclusive.
+  ([#58](https://github.com/KodYazicam/envsentinel/pull/58), closes
+  [#57](https://github.com/KodYazicam/envsentinel/issues/57))
 - Inline suppression for the secret scan: `envsentinel-ignore` on a line,
   `envsentinel-ignore-next-line` above it, or `envsentinel-ignore-file` for the
   whole file. The markers are exact, case-sensitive words and work in any
   comment syntax, in the CLI, SARIF/JSON output, and the MCP tool.
+  ([#60](https://github.com/KodYazicam/envsentinel/pull/60), closes
+  [#59](https://github.com/KodYazicam/envsentinel/issues/59))
 - More tests for the remaining reachable error paths: JSON Schema import
   rejections, schema metadata, `.env` parsing edges, workspace globs, the CLI
   entrypoint check, and MCP tool errors. The coverage gates were raised to
   92% statements / 87% branches / 93% functions / 94% lines.
+  ([#66](https://github.com/KodYazicam/envsentinel/pull/66), closes
+  [#65](https://github.com/KodYazicam/envsentinel/issues/65))
 - `example` and `types` accept `-o -` (or `--out -`) to print their output to
   stdout instead of creating a file named `-`, matching `init`. The `wrote`
   line is suppressed when nothing is written.
+  ([#64](https://github.com/KodYazicam/envsentinel/pull/64), closes
+  [#63](https://github.com/KodYazicam/envsentinel/issues/63))
 - `example --check` and `types --check` verify that the generated file is
   current instead of writing it: exit 0 when it matches, 1 when it is stale or
   missing, and a clear error when it cannot be read. This repository's CI now
   uses it instead of a temp-file diff.
+  ([#68](https://github.com/KodYazicam/envsentinel/pull/68), closes
+  [#67](https://github.com/KodYazicam/envsentinel/issues/67))
 - Secret scan coverage for Google OAuth client secrets (`GOCSPX-`), Supabase
   personal access tokens (`sbp_`), and Groq, Perplexity, OpenRouter, Pulumi,
   New Relic, and Postman keys, plus the remaining Slack `xox` token families
   (`xoxe`, `xoxc`, `xoxd`). Each pattern has a positive and a negative fixture.
+  ([#62](https://github.com/KodYazicam/envsentinel/pull/62), closes
+  [#61](https://github.com/KodYazicam/envsentinel/issues/61))
 
 ## [1.1.0] - 2026-12-16
 
