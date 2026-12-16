@@ -224,7 +224,7 @@ A standard [JSON Schema](https://json-schema.org) (Draft 2020-12) is accepted an
 
 ```bash
 envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json | --github]
-envsentinel scan [dir] [--json | --sarif] [--baseline file | --write-baseline file]
+envsentinel scan [dir] [--json | --sarif | --github] [--baseline file | --write-baseline file]
 envsentinel example [--schema file] [-o | --out .env.example] [--check]
 envsentinel types [--schema file] [-o | --out env.d.ts] [--check]
 envsentinel diff [--example .env.example] [--env .env]
@@ -243,7 +243,7 @@ Default env file: `.env`.
 | `--strict-file` | Do not fill missing schema keys from `process.env` |
 | `--fix` | `check` appends missing keys that have a `default` to the env file (created if absent), then validates. Only key names are reported |
 | `--json` | `check` / `scan` print one machine-readable JSON object instead of the human report |
-| `--github` | `check` prints GitHub Actions annotations (`::error` / `::warning`, `::notice` for `--fix`ed keys) with the env file and assignment line; cannot be combined with `--json` |
+| `--github` | `check` prints GitHub Actions annotations (`::error` / `::warning`, `::notice` for `--fix`ed keys) with the env file and assignment line; `scan` prints one `::error` per leak with file, line, kind, and variable name. Cannot be combined with `--json` (or `--sarif` for `scan`) |
 | `--sarif` | `scan` prints a SARIF 2.1.0 log instead (for GitHub code scanning); cannot be combined with `--json` |
 | `--baseline` | `scan` suppresses the findings recorded in a baseline file (same file, kind, and line fingerprint); only new findings fail the run |
 | `--write-baseline` | `scan` records the current findings into a baseline file instead of reporting them; `-` prints it to stdout |
@@ -311,6 +311,12 @@ With `--fix`, missing keys that declare a `default` are appended to the env file
 
 ```bash
 envsentinel scan . --sarif > envsentinel.sarif
+```
+
+With `--github`, each leak becomes a GitHub Actions annotation (`::error file=...,line=...`) instead, so it shows up inline on the pull request diff; baselines still apply, and nothing is printed when the scan is clean:
+
+```bash
+envsentinel scan . --github
 ```
 
 A known false positive can be suppressed in place, in any comment syntax: `envsentinel-ignore` on the line, `envsentinel-ignore-next-line` on its own line above, or `envsentinel-ignore-file` anywhere in the file (usually the top). The markers are exact, case-sensitive words, and they stay visible in review diffs:
