@@ -130,8 +130,12 @@ function checkProject(cwd: string, options: CheckOptions): { report: CheckReport
       let existing = "";
       try {
         existing = readFileSync(path, "utf8");
-      } catch {
-        existing = "";
+      } catch (error) {
+        // Only a missing file means "start from scratch". An existing file
+        // that cannot be read must never be replaced with defaults.
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+          throw new Error(`${options.env}: cannot read env file (${(error as Error).message})`);
+        }
       }
       if (existing && !existing.endsWith("\n")) existing += "\n";
       const block = Object.entries(defaults)
@@ -220,13 +224,105 @@ function runWorkspaceCheck(cwd: string, options: CheckOptions, json: boolean): n
 
 function runWorkspaceCommand(cwd: string, argv: string[]): number {
   const workspace = loadWorkspace(cwd);
-  const rest = argv.slice(1).filter((arg) => arg !== "--workspace");
   let failed = false;
   for (const pkg of workspace.packages) {
     console.log(`# ${relative(cwd, pkg) || "."}`);
-    if (run([argv[0], ...rest], pkg) !== 0) failed = true;
+    if (run(argv, pkg) !== 0) failed = true;
   }
   return failed ? 1 : 0;
+}
+
+interface FlagSpec {
+  /** Flags that consume the next argument as their value. */
+  values: string[];
+  /** Flags that stand alone. */
+  booleans: string[];
+}
+
+/**
+ * Every subcommand declares the flags it accepts. Anything else is an error:
+ * a typo in `--strict-file` must not silently run without it.
+ */
+const COMMAND_FLAGS: Record<string, FlagSpec> = {
+  check: {
+    values: ["--schema", "--env"],
+    booleans: ["--strict", "--strict-file", "--fix", "--json", "--workspace"],
+  },
+  scan: { values: [], booleans: ["--json", "--workspace"] },
+  example: { values: ["--schema", "-o", "--out"], booleans: ["--workspace"] },
+  types: { values: ["--schema", "-o", "--out"], booleans: ["--workspace"] },
+  diff: { values: ["--example", "--env"], booleans: ["--workspace"] },
+};
+
+interface ParsedArgv {
+  flags: Map<string, string | true>;
+  positionals: string[];
+}
+
+function parseArgv(argv: string[], spec: FlagSpec): ParsedArgv {
+  const values = new Set(spec.values);
+  const booleans = new Set(spec.booleans);
+  const flags = new Map<string, string | true>();
+  const positionals: string[] = [];
+  for (let i = 1; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--") {
+      // Everything after `--` is a positional, even if it looks like a flag.
+      positionals.push(...argv.slice(i + 1));
+      break;
+    }
+    if (arg === "-" || !arg.startsWith("-")) {
+      positionals.push(arg);
+      continue;
+    }
+    const eq = arg.indexOf("=");
+    const name = eq > 0 ? arg.slice(0, eq) : arg;
+    const inline = eq > 0 ? arg.slice(eq + 1) : undefined;
+    if (values.has(name)) {
+      if (inline !== undefined) {
+        if (!inline) throw new Error(`missing value for ${name}`);
+        flags.set(name, inline);
+        continue;
+      }
+      const next = argv[i + 1];
+      // A following flag means the value was forgotten. Keep a lone "-" as a
+      // literal value so it can still be passed as a path.
+      if (next === undefined || (next.startsWith("-") && next !== "-")) {
+        throw new Error(`missing value for ${name}`);
+      }
+      flags.set(name, next);
+      i += 1;
+      continue;
+    }
+    if (booleans.has(name)) {
+      if (inline !== undefined) throw new Error(`option ${name} does not take a value`);
+      flags.set(name, true);
+      continue;
+    }
+    throw new Error(`unknown option: ${name} (see --help)`);
+  }
+  return { flags, positionals };
+}
+
+/** Whether -h/--help appears before a `--` terminator. */
+function wantsHelp(argv: string[]): boolean {
+  for (let i = 1; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--") return false;
+    if (arg === "-h" || arg === "--help") return true;
+  }
+  return false;
+}
+
+function argvFromParsed(cmd: string, parsed: ParsedArgv, drop?: string): string[] {
+  const out = [cmd];
+  for (const [name, value] of parsed.flags) {
+    if (name === drop) continue;
+    out.push(name);
+    if (value !== true) out.push(value);
+  }
+  out.push(...parsed.positionals);
+  return out;
 }
 
 export function run(argv: string[], cwd = process.cwd()): number {
@@ -249,39 +345,33 @@ export function run(argv: string[], cwd = process.cwd()): number {
   }
 
   try {
-    if (argv.slice(1).includes("-h") || argv.slice(1).includes("--help")) {
+    if (wantsHelp(argv)) {
       console.log(help());
       return 0;
     }
 
-    const flag = (name: string, fallback?: string): string | undefined => {
-      for (let i = 0; i < argv.length; i += 1) {
-        const arg = argv[i];
-        if (arg === name) {
-          const value = argv[i + 1];
-          // A following flag means the value was forgotten. Keep a lone "-" as a
-          // literal value so it can still be passed as a path.
-          if (value === undefined || (value.startsWith("-") && value !== "-")) {
-            throw new Error(`missing value for ${name}`);
-          }
-          return value;
-        }
-        if (arg.startsWith(`${name}=`)) {
-          const value = arg.slice(name.length + 1);
-          if (!value) throw new Error(`missing value for ${name}`);
-          return value;
-        }
-      }
-      return fallback;
-    };
-    const has = (name: string): boolean => argv.includes(name);
+    const spec = COMMAND_FLAGS[cmd];
+    if (!spec) {
+      console.error(cmd.startsWith("-") ? `unknown option: ${cmd} (see --help)` : `unknown command: ${cmd}`);
+      return 1;
+    }
+    const parsed = parseArgv(argv, spec);
+    const flag = (name: string, fallback?: string): string | undefined =>
+      (parsed.flags.get(name) as string | undefined) ?? fallback;
+    const has = (name: string): boolean => parsed.flags.has(name);
+
+    // Only scan takes a positional target; reject stray arguments everywhere
+    // else instead of silently ignoring them.
+    if (cmd !== "scan" && parsed.positionals.length > 0) {
+      throw new Error(`unexpected argument: ${parsed.positionals[0]}`);
+    }
 
     if (has("--workspace")) {
       if (cmd === "check") {
         return runWorkspaceCheck(cwd, checkOptions(flag, has), has("--json"));
       }
       if (cmd === "example" || cmd === "types" || cmd === "diff") {
-        return runWorkspaceCommand(cwd, argv);
+        return runWorkspaceCommand(cwd, argvFromParsed(cmd, parsed, "--workspace"));
       }
       throw new Error(`--workspace is not supported for ${cmd}`);
     }
@@ -297,7 +387,10 @@ export function run(argv: string[], cwd = process.cwd()): number {
     }
 
     if (cmd === "scan") {
-      const positional = argv.slice(1).find((arg) => !arg.startsWith("-"));
+      if (parsed.positionals.length > 1) {
+        throw new Error(`unexpected argument: ${parsed.positionals[1]}`);
+      }
+      const positional = parsed.positionals[0];
       const target = resolve(cwd, positional ?? ".");
       if (!existsSync(target)) {
         console.error(`scan target not found: ${positional ?? "."}`);
@@ -312,6 +405,7 @@ export function run(argv: string[], cwd = process.cwd()): number {
       const explicitFile = stat.isFile();
       const files = stat.isDirectory() ? walkScanFiles(target) : [target];
       const json = has("--json");
+      let scanned = 0;
       let count = 0;
       const leaks: Array<{ file: string; line: number; kind: string; key?: string }> = [];
       for (const file of files) {
@@ -326,6 +420,9 @@ export function run(argv: string[], cwd = process.cwd()): number {
           }
           continue;
         }
+        // Count what was actually read: an unreadable file in the tree is not
+        // a scanned file, matching the MCP tool's accounting.
+        scanned += 1;
         const found = scanText(relative(cwd, file) || file, source);
         leaks.push(...found);
         count += found.length;
@@ -338,7 +435,7 @@ export function run(argv: string[], cwd = process.cwd()): number {
       }
       if (json) {
         console.log(
-          JSON.stringify({ ok: count === 0, filesScanned: files.length, leaks }, null, 2),
+          JSON.stringify({ ok: count === 0, filesScanned: scanned, leaks }, null, 2),
         );
         return count === 0 ? 0 : 1;
       }

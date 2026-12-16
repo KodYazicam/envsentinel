@@ -231,6 +231,7 @@ describe("scan helpers", () => {
     const leaks = scanText(".env", `export TOKEN=${secret}\n`);
     expect(leaks[0]?.kind).toBe("openai-key");
     expect(leaks[0]?.key).toBe("TOKEN");
+    expect(scanText(".env", `export\tTABBED=${secret}\n`)[0]?.key).toBe("TABBED");
   });
 
   it("omits the key for non-env assignments", () => {
