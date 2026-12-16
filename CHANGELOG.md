@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of an empty value (which `check` reports as missing), an empty `default`
   counts as no default when generating, and an enum prefers its first
   non-empty value.
+- The MCP `scan_secrets` tool no longer returns the internal line
+  fingerprint: its leaks now have the same shape as `scan --json` (`file`,
+  `line`, `kind`, optional `key`).
 
 ## [1.3.0] - 2026-12-16
 
