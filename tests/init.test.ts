@@ -92,6 +92,22 @@ HEX=0x10
     expect(JSON.stringify(schema)).not.toContain("plain-value");
   });
 
+  it("never copies a credential embedded in a URL from a comment", () => {
+    const schema = schemaFromEnv(
+      "# DB: postgres://admin:hunter2@db.example.com:5432/prod\nDATABASE_URL=postgres://a@b.c/d\n" +
+        "# API https://user:token@api.example.com/v1\nAPI_URL=https://api.example.com\n" +
+        "# Docs: https://api.example.com/v1\nSITE_URL=https://example.com\n" +
+        "# Mail dev@example.com\nEMAIL=dev@example.com\n",
+    );
+    expect(schema.fields.DATABASE_URL.description).toBeUndefined();
+    expect(schema.fields.API_URL.description).toBeUndefined();
+    expect(schema.fields.SITE_URL.description).toBe("Docs: https://api.example.com/v1");
+    expect(schema.fields.EMAIL.description).toBe("Mail dev@example.com");
+    const text = JSON.stringify(schema);
+    expect(text).not.toContain("hunter2");
+    expect(text).not.toContain("token@");
+  });
+
   it("keeps the last assignment for a duplicate key", () => {
     const schema = schemaFromEnv("A=1\nA=hello\n");
     expect(schema.fields.A.type).toBe("string");
