@@ -274,6 +274,7 @@ describe("secret pattern fixtures", () => {
     ["https:", "", "hooks." + "slack.com", "services", suffix].join("/");
   const positiveFixtures: Array<{ kind: string; value: string }> = [
     { kind: "aws-access-key", value: parts("AKIA", "1234567890ABCDEF") },
+    { kind: "aws-access-key", value: parts("ASIA", "1234567890ABCDEF") },
     { kind: "github-token", value: parts("ghp_", "abcdefghijklmnopqrstuvwxyz0123456789") },
     {
       kind: "github-fine-grained",
@@ -292,6 +293,10 @@ describe("secret pattern fixtures", () => {
     { kind: "slack-token", value: parts("xoxb-", "123456789012") },
     { kind: "slack-token", value: parts("xoxe-", "1-", "123456789012") },
     { kind: "slack-webhook", value: slackWebhook("T00000000/B11111111/XXXXXXXXXXXXXXXXXXXXXXXX") },
+    {
+      kind: "discord-webhook",
+      value: ["https:", "", "discord.com", "api", "webhooks", "123456789012345678", "a".repeat(68)].join("/"),
+    },
     { kind: "google-api-key", value: parts("AIza", "SyA1234567890abcdefghijklmnopqrstuv") },
     { kind: "google-oauth-client-secret", value: parts("GOCSPX-", "a".repeat(28)) },
     {
@@ -319,6 +324,7 @@ describe("secret pattern fixtures", () => {
 
   const negativeFixtures: Array<{ kind: string; value: string }> = [
     { kind: "aws-access-key", value: parts("AKIA", "1234567890ABCDE") },
+    { kind: "aws-access-key", value: parts("ASIA", "1234567890ABCDE") },
     { kind: "github-token", value: parts("ghp_", "short") },
     { kind: "github-fine-grained", value: parts("github_pat_", "short") },
     { kind: "openai-key", value: parts("sk-", "abcdefghijklmnopqrstuvwxyz12345") },
@@ -331,6 +337,10 @@ describe("secret pattern fixtures", () => {
     { kind: "private-key", value: parts("-----BEGIN ", "PUBLIC KEY", "-----") },
     { kind: "slack-token", value: parts("xoxz-", "123456789012") },
     { kind: "slack-webhook", value: slackWebhook("short") },
+    {
+      kind: "discord-webhook",
+      value: ["https:", "", "discord.com", "api", "webhooks", "123456789012345678", "short"].join("/"),
+    },
     { kind: "google-api-key", value: parts("AIza", "SyA1234567890abcdefghijklmnopqrstu") },
     { kind: "google-oauth-client-secret", value: parts("GOCSPX-", "short") },
     {
