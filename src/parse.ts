@@ -101,7 +101,10 @@ export function setOwn<T>(record: Record<string, T>, key: string, value: T): voi
 export function parseEnvEntries(source: string): EnvEntry[] {
   const entries: EnvEntry[] = [];
   const comments: string[] = [];
-  const lines = source.split(/\r?\n/);
+  // A UTF-8 BOM (a Windows editor saves one) is not part of the first key.
+  // Every caller gets this, including diff, MCP, and init.
+  const text = source.charCodeAt(0) === 0xfeff ? source.slice(1) : source;
+  const lines = text.split(/\r?\n/);
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i].trim();
     if (!line) {

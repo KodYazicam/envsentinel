@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { stripBom } from "./project.js";
 import { parseEnvEntries } from "./parse.js";
 import { scanText } from "./scan.js";
 import { coerce, type EnvSchema, type FieldSchema } from "./schema.js";
@@ -89,7 +90,7 @@ export function schemaFromEnv(source: string, name?: string): EnvSchema {
 /** package.json "name" as the schema label, or undefined when there is none. */
 export function defaultSchemaName(cwd: string): string | undefined {
   try {
-    const pkg = JSON.parse(readFileSync(resolve(cwd, "package.json"), "utf8")) as { name?: unknown };
+    const pkg = JSON.parse(stripBom(readFileSync(resolve(cwd, "package.json"), "utf8"))) as { name?: unknown };
     if (typeof pkg.name === "string" && pkg.name.trim()) return pkg.name;
   } catch {
     // No package.json (or invalid JSON): the schema simply has no name.
