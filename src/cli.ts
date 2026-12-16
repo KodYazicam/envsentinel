@@ -6,7 +6,7 @@ import { validateEnv, exampleFromSchema, typesFromSchema, type Issue } from "./s
 import { scanTextWithFingerprints, diffExample, type FingerprintedLeak } from "./scan.js";
 import { applyBaseline, baselineFromLeaks, loadBaseline, type Baseline } from "./baseline.js";
 import { sarifFromLeaks } from "./sarif.js";
-import { loadSchema, loadEnvEntries, readTextFile, walkScanFiles } from "./project.js";
+import { isExcludedPath, loadSchema, loadEnvEntries, readTextFile, walkScanFiles } from "./project.js";
 import { loadWorkspace } from "./workspace.js";
 import { defaultSchemaName, schemaFromEnv } from "./init.js";
 import { invokedDirectly } from "./main.js";
@@ -21,7 +21,7 @@ Nothing is uploaded. There is no cloud.
 
 Usage:
   envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json | --github] [--workspace]
-  envsentinel scan [dir] [--json | --sarif | --github] [--baseline file | --write-baseline file]
+  envsentinel scan [dir] [--exclude path]... [--json | --sarif | --github] [--baseline file | --write-baseline file]
   envsentinel example [--schema file] [-o .env.example] [--check] [--workspace]
   envsentinel types [--schema file] [-o env.d.ts] [--check] [--workspace]
   envsentinel diff [--example .env.example] [--env .env] [--workspace]
@@ -53,6 +53,8 @@ scan:
   Telegram / npm / Hugging Face / DigitalOcean / SendGrid / Shopify / Square /
   Linear / Supabase / Pulumi / New Relic / Postman / PEM shapes. Skips
   node_modules, .git, dist, .venv, vendor, lockfiles, and .env.example.
+  --exclude skips another file or directory (resolved from the current
+  directory; repeat the flag for more paths).
   --json prints one JSON object with the leak list (no secret values).
   --sarif prints a SARIF 2.1.0 log instead, for GitHub code scanning.
   --github prints GitHub Actions annotations instead (one ::error per leak,
@@ -376,7 +378,7 @@ const COMMAND_FLAGS: Record<string, FlagSpec> = {
     booleans: ["--strict", "--strict-file", "--fix", "--json", "--github", "--workspace"],
   },
   scan: {
-    values: ["--baseline", "--write-baseline"],
+    values: ["--baseline", "--write-baseline", "--exclude"],
     booleans: ["--json", "--sarif", "--github", "--workspace"],
   },
   example: { values: ["--schema", "-o", "--out"], booleans: ["--check", "--workspace"] },
@@ -387,6 +389,8 @@ const COMMAND_FLAGS: Record<string, FlagSpec> = {
 
 interface ParsedArgv {
   flags: Map<string, string | true>;
+  /** Every value of a repeatable value flag, in command-line order. */
+  repeated: Map<string, string[]>;
   positionals: string[];
 }
 
@@ -394,6 +398,13 @@ function parseArgv(argv: string[], spec: FlagSpec): ParsedArgv {
   const values = new Set(spec.values);
   const booleans = new Set(spec.booleans);
   const flags = new Map<string, string | true>();
+  const repeated = new Map<string, string[]>();
+  const setValue = (name: string, value: string): void => {
+    flags.set(name, value);
+    const list = repeated.get(name) ?? [];
+    list.push(value);
+    repeated.set(name, list);
+  };
   const positionals: string[] = [];
   for (let i = 1; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -412,7 +423,7 @@ function parseArgv(argv: string[], spec: FlagSpec): ParsedArgv {
     if (values.has(name)) {
       if (inline !== undefined) {
         if (!inline) throw new Error(`missing value for ${name}`);
-        flags.set(name, inline);
+        setValue(name, inline);
         continue;
       }
       const next = argv[i + 1];
@@ -421,7 +432,7 @@ function parseArgv(argv: string[], spec: FlagSpec): ParsedArgv {
       if (next === undefined || (next.startsWith("-") && next !== "-")) {
         throw new Error(`missing value for ${name}`);
       }
-      flags.set(name, next);
+      setValue(name, next);
       i += 1;
       continue;
     }
@@ -432,7 +443,7 @@ function parseArgv(argv: string[], spec: FlagSpec): ParsedArgv {
     }
     throw new Error(`unknown option: ${name} (see --help)`);
   }
-  return { flags, positionals };
+  return { flags, repeated, positionals };
 }
 
 /** Whether -h/--help appears before a `--` terminator. */
@@ -490,6 +501,7 @@ export function run(argv: string[], cwd = process.cwd()): number {
     const flag = (name: string, fallback?: string): string | undefined =>
       (parsed.flags.get(name) as string | undefined) ?? fallback;
     const has = (name: string): boolean => parsed.flags.has(name);
+    const all = (name: string): string[] => parsed.repeated.get(name) ?? [];
 
     // Only scan takes a positional target; reject stray arguments everywhere
     // else instead of silently ignoring them.
@@ -564,7 +576,14 @@ export function run(argv: string[], cwd = process.cwd()): number {
         return 1;
       }
       const explicitFile = stat.isFile();
-      const files = stat.isDirectory() ? walkScanFiles(target) : [target];
+      const excludes = all("--exclude").map((path) => resolve(cwd, path));
+      const files = (
+        stat.isDirectory() ? walkScanFiles(target) : [target]
+      ).filter((file) => !isExcludedPath(file, excludes));
+      if (explicitFile && files.length === 0) {
+        console.error(`scan target is excluded: ${positional ?? "."}`);
+        return 1;
+      }
       let scanned = 0;
       const leaks: FingerprintedLeak[] = [];
       for (const file of files) {
