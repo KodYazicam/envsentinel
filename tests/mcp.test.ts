@@ -77,6 +77,13 @@ describe("envsentinel mcp tools", () => {
     expect(result.leaks[0]?.kind).toBe("openai-key");
   });
 
+  it("rejects a missing or non-directory scan root instead of reporting a clean scan", () => {
+    const root = mkdtempSync(join(tmpdir(), "envsentinel-mcp-scan-root-"));
+    expect(() => scanSecrets({ root: join(root, "nope") })).toThrow(/scan root not found/);
+    writeFileSync(join(root, "file.env"), "A=1\n");
+    expect(() => scanSecrets({ root: join(root, "file.env") })).toThrow(/scan root is not a directory/);
+  });
+
   it("generates example and type content", () => {
     const root = fixture();
     const example = generateExample({ root });

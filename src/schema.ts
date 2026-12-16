@@ -149,11 +149,18 @@ export function coerce(value: string, field: FieldSchema): unknown {
       } catch {
         throw new Error("not a url");
       }
-      if (!url.protocol || url.protocol === ":" || !url.host) {
+      if (!url.protocol || url.protocol === ":") {
         throw new Error("not a url");
       }
       if (!URL_SCHEMES.has(url.protocol)) {
         throw new Error(`url scheme "${url.protocol}" is not allowed`);
+      }
+      // sqlite URLs are path-based (`sqlite:./app.db`, `sqlite::memory:`), so a
+      // host is not required. Every other allowed scheme needs an authority.
+      if (url.protocol === "sqlite:") {
+        if (!url.pathname) throw new Error("not a url");
+      } else if (!url.host) {
+        throw new Error("not a url");
       }
       return value;
     }

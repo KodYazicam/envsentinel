@@ -28,6 +28,18 @@ describe("env parsing round-trip", () => {
     expect(parseEnv('D="unterminated').D).toBe('"unterminated');
   });
 
+  it("treats single-quoted values as literal", () => {
+    expect(parseEnv("A='a\\b'").A).toBe("a\\b");
+    expect(parseEnv("B='a\\'b'").B).toBe("a\\");
+  });
+
+  it("parses an assignment followed by a comment as empty, but keeps a leading hash", () => {
+    const env = parseEnv("A= # comment\nB=#value\nC=  # another\n");
+    expect(env.A).toBe("");
+    expect(env.B).toBe("#value");
+    expect(env.C).toBe("");
+  });
+
   it("escapes newlines instead of injecting an assignment", () => {
     const rendered = formatEnvValue("first\nSECOND=1");
     expect(rendered).toBe('"first\\nSECOND=1"');
