@@ -76,6 +76,22 @@ HEX=0x10
     expect(schema.fields.A.description).toBeUndefined();
   });
 
+  it("never copies a secret or an assignment from a comment into the schema", () => {
+    const secret = ["sk-", "abcdefghijklmnopqrstuvwxyz123456"].join("");
+    const schema = schemaFromEnv(
+      `# HTTP port\n# OLD_API_KEY=${secret}\nPORT=3000\n` +
+        "# LEGACY_TOKEN=plain-value\nTOKEN=abc\n" +
+        `# the token was ${secret} once\nAPI_KEY=x\n` +
+        "# just prose\nNAME=y\n",
+    );
+    for (const key of ["PORT", "TOKEN", "API_KEY"] as const) {
+      expect(schema.fields[key].description).toBeUndefined();
+    }
+    expect(schema.fields.NAME.description).toBe("just prose");
+    expect(JSON.stringify(schema)).not.toContain(secret);
+    expect(JSON.stringify(schema)).not.toContain("plain-value");
+  });
+
   it("keeps the last assignment for a duplicate key", () => {
     const schema = schemaFromEnv("A=1\nA=hello\n");
     expect(schema.fields.A.type).toBe("string");
