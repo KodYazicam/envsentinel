@@ -3,7 +3,8 @@ import { existsSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import { resolve, relative } from "node:path";
 import { formatEnvValue, duplicateKeys, ownValue, parseEnv, setOwn } from "./parse.js";
 import { validateEnv, exampleFromSchema, typesFromSchema, type Issue } from "./schema.js";
-import { scanText, diffExample } from "./scan.js";
+import { scanTextWithFingerprints, diffExample, type FingerprintedLeak } from "./scan.js";
+import { applyBaseline, baselineFromLeaks, loadBaseline, type Baseline } from "./baseline.js";
 import { sarifFromLeaks } from "./sarif.js";
 import { loadSchema, loadEnvEntries, readTextFile, walkScanFiles } from "./project.js";
 import { loadWorkspace } from "./workspace.js";
@@ -20,7 +21,7 @@ Nothing is uploaded. There is no cloud.
 
 Usage:
   envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json] [--workspace]
-  envsentinel scan [dir] [--json | --sarif]
+  envsentinel scan [dir] [--json | --sarif] [--baseline file | --write-baseline file]
   envsentinel example [--schema file] [-o .env.example] [--check] [--workspace]
   envsentinel types [--schema file] [-o env.d.ts] [--check] [--workspace]
   envsentinel diff [--example .env.example] [--env .env] [--workspace]
@@ -52,6 +53,10 @@ scan:
   node_modules, .git, dist, .venv, vendor, lockfiles, and .env.example.
   --json prints one JSON object with the leak list (no secret values).
   --sarif prints a SARIF 2.1.0 log instead, for GitHub code scanning.
+  --baseline suppresses findings recorded in a baseline file (same file,
+  kind, and line fingerprint), so only new findings fail the run;
+  --write-baseline records the current findings into one instead
+  (- prints it to stdout).
 
 example / types:
   Generate .env.example / env.d.ts from the schema. -o - prints to stdout.
@@ -322,7 +327,10 @@ const COMMAND_FLAGS: Record<string, FlagSpec> = {
     values: ["--schema", "--env"],
     booleans: ["--strict", "--strict-file", "--fix", "--json", "--workspace"],
   },
-  scan: { values: [], booleans: ["--json", "--sarif", "--workspace"] },
+  scan: {
+    values: ["--baseline", "--write-baseline"],
+    booleans: ["--json", "--sarif", "--workspace"],
+  },
   example: { values: ["--schema", "-o", "--out"], booleans: ["--check", "--workspace"] },
   types: { values: ["--schema", "-o", "--out"], booleans: ["--check", "--workspace"] },
   diff: { values: ["--example", "--env"], booleans: ["--workspace"] },
@@ -465,6 +473,23 @@ export function run(argv: string[], cwd = process.cwd()): number {
       if (parsed.positionals.length > 1) {
         throw new Error(`unexpected argument: ${parsed.positionals[1]}`);
       }
+      const json = has("--json");
+      const sarif = has("--sarif");
+      if (json && sarif) throw new Error("choose one of --json or --sarif");
+      const baselineName = flag("--baseline");
+      const writeBaselineName = flag("--write-baseline");
+      if (baselineName !== undefined && writeBaselineName !== undefined) {
+        throw new Error("choose one of --baseline or --write-baseline");
+      }
+      if (writeBaselineName !== undefined && (json || sarif)) {
+        throw new Error("--write-baseline cannot be combined with --json or --sarif");
+      }
+      let baseline: Baseline | undefined;
+      if (baselineName !== undefined) {
+        const baselinePath = resolve(cwd, baselineName);
+        if (!existsSync(baselinePath)) throw new Error(`baseline not found: ${baselineName}`);
+        baseline = loadBaseline(baselinePath, baselineName);
+      }
       const positional = parsed.positionals[0];
       const target = resolve(cwd, positional ?? ".");
       if (!existsSync(target)) {
@@ -479,15 +504,8 @@ export function run(argv: string[], cwd = process.cwd()): number {
       }
       const explicitFile = stat.isFile();
       const files = stat.isDirectory() ? walkScanFiles(target) : [target];
-      const json = has("--json");
-      const sarif = has("--sarif");
-      if (json && sarif) throw new Error("choose one of --json or --sarif");
-      // Both formats promise a single machine-readable document on stdout and
-      // nothing on stderr, so the human leak lines are suppressed for either.
-      const machine = json || sarif;
       let scanned = 0;
-      let count = 0;
-      const leaks: Array<{ file: string; line: number; kind: string; key?: string }> = [];
+      const leaks: FingerprintedLeak[] = [];
       for (const file of files) {
         let source = "";
         try {
@@ -503,28 +521,58 @@ export function run(argv: string[], cwd = process.cwd()): number {
         // Count what was actually read: an unreadable file in the tree is not
         // a scanned file, matching the MCP tool's accounting.
         scanned += 1;
-        const found = scanText(relative(cwd, file) || file, source);
-        leaks.push(...found);
-        count += found.length;
-        // --json / --sarif promise one machine-readable object instead of the
-        // human report; keep stderr quiet so a wrapper can parse stdout safely.
-        if (machine) continue;
-        for (const leak of found) {
+        leaks.push(...scanTextWithFingerprints(relative(cwd, file) || file, source));
+      }
+      if (writeBaselineName !== undefined) {
+        const content = `${JSON.stringify(baselineFromLeaks(leaks), null, 2)}\n`;
+        if (writeBaselineName === "-") {
+          console.log(content.replace(/\n$/, ""));
+          return 0;
+        }
+        writeOutput(cwd, writeBaselineName, content);
+        console.log(`wrote ${writeBaselineName} (${leaks.length} finding(s))`);
+        return 0;
+      }
+      const { kept, suppressed } = baseline
+        ? applyBaseline(leaks, baseline)
+        : { kept: leaks, suppressed: 0 };
+      // --json / --sarif promise one machine-readable object on stdout and
+      // nothing on stderr, so the human lines are suppressed for either.
+      if (!json && !sarif) {
+        for (const leak of kept) {
           console.error(`secret  ${leak.file}:${leak.line}  ${leak.kind}${leak.key ? `  (${leak.key})` : ""}`);
         }
+        if (suppressed > 0) console.error(`baselined  ${suppressed} known finding(s)`);
       }
       if (sarif) {
-        console.log(JSON.stringify(sarifFromLeaks(leaks, packageVersion()), null, 2));
-        return count === 0 ? 0 : 1;
+        console.log(JSON.stringify(sarifFromLeaks(kept, packageVersion()), null, 2));
+        return kept.length === 0 ? 0 : 1;
       }
       if (json) {
+        // The fingerprint is for baseline matching and stays out of the report,
+        // like the value itself.
+        const reported = kept.map(({ file, line, kind, key }) => ({
+          file,
+          line,
+          kind,
+          ...(key !== undefined ? { key } : {}),
+        }));
         console.log(
-          JSON.stringify({ ok: count === 0, filesScanned: scanned, leaks }, null, 2),
+          JSON.stringify(
+            {
+              ok: kept.length === 0,
+              filesScanned: scanned,
+              leaks: reported,
+              ...(baseline ? { baselined: suppressed } : {}),
+            },
+            null,
+            2,
+          ),
         );
-        return count === 0 ? 0 : 1;
+        return kept.length === 0 ? 0 : 1;
       }
-      if (count === 0) {
-        console.log("ok  no secrets found");
+      if (kept.length === 0) {
+        console.log(baseline ? "ok  no new secrets found" : "ok  no secrets found");
         return 0;
       }
       return 1;
