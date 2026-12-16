@@ -224,7 +224,7 @@ A standard [JSON Schema](https://json-schema.org) (Draft 2020-12) is accepted an
 
 ```bash
 envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json]
-envsentinel scan [dir] [--json]
+envsentinel scan [dir] [--json | --sarif]
 envsentinel example [--schema file] [-o | --out .env.example]
 envsentinel types [--schema file] [-o | --out env.d.ts]
 envsentinel diff [--example .env.example] [--env .env]
@@ -243,6 +243,7 @@ Default env file: `.env`.
 | `--strict-file` | Do not fill missing schema keys from `process.env` |
 | `--fix` | `check` appends missing keys that have a `default` to the env file (created if absent), then validates. Only key names are reported |
 | `--json` | `check` / `scan` print one machine-readable JSON object instead of the human report |
+| `--sarif` | `scan` prints a SARIF 2.1.0 log instead (for GitHub code scanning); cannot be combined with `--json` |
 | `--workspace` | `check` / `example` / `types` / `diff` run in every package of `envsentinel.workspace.json` |
 | `-o, --out` | Output path for `example` / `types` / `init` (default `.env.example` / `env.d.ts` / `env.schema.json`) |
 | `--force` | `init` replaces an existing schema file |
@@ -302,7 +303,11 @@ Exit codes:
 
 With `--fix`, missing keys that declare a `default` are appended to the env file before validation (the file is created when needed). Existing lines and keys are preserved, values are escaped, and only key names are printed. `--json` adds a `fixed` array of those names.
 
-`scan` walks text and source files: `.env*`, `.ts`/`.tsx`, `.js`/`.jsx`, `.mjs`/`.cjs`, `.json`, `.yml`/`.yaml`, `.toml`, `.ini`, `.properties`, `.xml`, `.md`, `.py`, `.sh`, `.go`, `.rs`, `.java`, `.rb`, `.php`, `.tf`/`.tfvars`, `.sql`, `.pem`/`.key`/`.crt`, and more, plus extensionless credential files (`Dockerfile`, `.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`, `.htpasswd`, `.pgpass`, `id_rsa`, `credentials`, `kubeconfig`, ...). It skips `node_modules`, `.git`, `dist`, `build`, `coverage`, `.venv`, `vendor`, `.env.example`, `.env.sample`, `.env.template`, and lockfiles so documented placeholders do not fail CI. With `--json` it prints one JSON object on stdout and nothing on stderr.
+`scan` walks text and source files: `.env*`, `.ts`/`.tsx`, `.js`/`.jsx`, `.mjs`/`.cjs`, `.json`, `.yml`/`.yaml`, `.toml`, `.ini`, `.properties`, `.xml`, `.md`, `.py`, `.sh`, `.go`, `.rs`, `.java`, `.rb`, `.php`, `.tf`/`.tfvars`, `.sql`, `.pem`/`.key`/`.crt`, and more, plus extensionless credential files (`Dockerfile`, `.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`, `.htpasswd`, `.pgpass`, `id_rsa`, `credentials`, `kubeconfig`, ...). It skips `node_modules`, `.git`, `dist`, `build`, `coverage`, `.venv`, `vendor`, `.env.example`, `.env.sample`, `.env.template`, and lockfiles so documented placeholders do not fail CI. With `--json` it prints one JSON object on stdout and nothing on stderr. `--sarif` prints a SARIF 2.1.0 log instead, ready for GitHub code scanning or any other SARIF consumer; it reports the leak kind, file, line, and variable name, never the secret value:
+
+```bash
+envsentinel scan . --sarif > envsentinel.sarif
+```
 
 ## GitHub Action
 
