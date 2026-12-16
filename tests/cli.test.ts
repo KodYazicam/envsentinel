@@ -383,6 +383,20 @@ describe("cli command surface", () => {
     expect(result.err.join("\n")).not.toMatch(/^EISDIR/m);
   });
 
+  it("prints example and types to stdout with -o -", () => {
+    const dir = project({ fields: { PORT: { type: "number", default: "3000" } } });
+
+    const example = capture(() => run(["example", "-o", "-"], dir));
+    expect(example.code).toBe(0);
+    expect(example.out.join("\n")).toContain("PORT=3000");
+    expect(existsSync(join(dir, "-"))).toBe(false);
+
+    const types = capture(() => run(["types", "--out", "-"], dir));
+    expect(types.code).toBe(0);
+    expect(types.out.join("\n")).toContain("PORT: number;");
+    expect(existsSync(join(dir, "-"))).toBe(false);
+  });
+
   it("prefixes output write errors with the output path", () => {
     const dir = project({ fields: {} });
     const result = capture(() => run(["example", "-o", "missing/dir/.env.example"], dir));

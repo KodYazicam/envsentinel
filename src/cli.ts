@@ -110,6 +110,17 @@ function writeOutput(cwd: string, out: string, content: string): void {
   }
 }
 
+/** Write generated content, or print it for `-o -` (the init convention). */
+function emitGenerated(cwd: string, out: string, content: string): void {
+  if (out === "-") {
+    // console.log adds the final newline back; no "wrote" line for stdout.
+    console.log(content.replace(/\n$/, ""));
+    return;
+  }
+  writeOutput(cwd, out, content);
+  console.log(`wrote ${out}`);
+}
+
 interface CheckOptions {
   schema?: string;
   env: string;
@@ -487,16 +498,14 @@ export function run(argv: string[], cwd = process.cwd()): number {
     if (cmd === "example") {
       const { schema } = loadSchema(cwd, flag("--schema"));
       const out = flag("-o") ?? flag("--out") ?? ".env.example";
-      writeOutput(cwd, out, exampleFromSchema(schema));
-      console.log(`wrote ${out}`);
+      emitGenerated(cwd, out, exampleFromSchema(schema));
       return 0;
     }
 
     if (cmd === "types") {
       const { schema } = loadSchema(cwd, flag("--schema"));
       const out = flag("-o") ?? flag("--out") ?? "env.d.ts";
-      writeOutput(cwd, out, typesFromSchema(schema));
-      console.log(`wrote ${out}`);
+      emitGenerated(cwd, out, typesFromSchema(schema));
       return 0;
     }
 
