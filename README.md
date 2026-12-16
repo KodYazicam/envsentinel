@@ -370,7 +370,31 @@ With `--baseline`, `--json` adds a `baselined` count, `--sarif` only reports new
     strict-file: false
 ```
 
-The action builds this repository (no npm registry) and runs `check` (then `scan` unless you set `scan: false`). `schema` is optional: when omitted, `env.schema.json` then `envsentinel.schema.json` are tried, exactly like the CLI. Every input is optional.
+The action builds this repository (no npm registry) and runs `check` (then `scan` unless you set `scan: false`). Every input is optional:
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `schema` | auto | `check --schema`; when omitted, `env.schema.json` then `envsentinel.schema.json` are tried |
+| `env-file` | `.env` | Env file passed to `check --env` |
+| `scan` | `true` | Also run `scan .` |
+| `strict` | `false` | `check --strict` |
+| `strict-file` | `false` | `check --strict-file` |
+| `workspace` | `false` | `check --workspace` in every package of `envsentinel.workspace.json` |
+| `annotations` | `false` | Pass `--github` to check and scan, so problems show inline on the pull request diff |
+| `exclude` | empty | Newline-separated paths for `scan --exclude` |
+| `baseline` | empty | `scan --baseline <file>`, so only findings not in the baseline fail |
+
+```yaml
+- uses: KodYazicam/envsentinel@main
+  with:
+    annotations: true            # ::error / ::warning on the PR diff
+    baseline: .envsentinel-baseline.json
+    exclude: |
+      fixtures
+      generated
+```
+
+With `annotations: true` the action prints only workflow commands (no human summary), exactly like the CLI's `--github`.
 
 ## CI
 
