@@ -6,6 +6,38 @@ function isWhitespace(char: string): boolean {
   return char === " " || char === "\t" || char === "\n" || char === "\r" || char === "\f" || char === "\v";
 }
 
+const UNESCAPE: Record<string, string> = {
+  n: "\n",
+  r: "\r",
+  t: "\t",
+  '"': '"',
+  "'": "'",
+  "\\": "\\",
+};
+
+function unquote(value: string): string | undefined {
+  const quote = value[0];
+  if (quote !== '"' && quote !== "'") return undefined;
+  let out = "";
+  for (let i = 1; i < value.length; i += 1) {
+    const char = value[i];
+    if (char === quote) return out;
+    if (char === "\\") {
+      const next = value[i + 1];
+      if (next === undefined) {
+        out += "\\";
+        break;
+      }
+      out += UNESCAPE[next] ?? next;
+      i += 1;
+      continue;
+    }
+    out += char;
+  }
+  // Unterminated quote: keep the raw value, as before.
+  return undefined;
+}
+
 export function parseEnv(source: string): EnvMap {
   const out: EnvMap = {};
   const lines = source.split(/\r?\n/);
@@ -18,34 +50,9 @@ export function parseEnv(source: string): EnvMap {
     const key = cleaned.slice(0, eq).trim();
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) continue;
     let value = cleaned.slice(eq + 1).trim();
-    const quote = value[0];
-    if (quote === '"' || quote === "'") {
-      let i = 1;
-      let escaped = false;
-      let end = -1;
-      for (; i < value.length; i += 1) {
-        const ch = value[i];
-        if (escaped) {
-          escaped = false;
-          continue;
-        }
-        if (ch === "\\") {
-          escaped = true;
-          continue;
-        }
-        if (ch === quote) {
-          end = i;
-          break;
-        }
-      }
-      if (end >= 0) {
-        value = value
-          .slice(1, end)
-          .replace(/\\n/g, "\n")
-          .replace(/\\t/g, "\t")
-          .replace(/\\"/g, '"')
-          .replace(/\\'/g, "'");
-      }
+    if (value[0] === '"' || value[0] === "'") {
+      const parsed = unquote(value);
+      if (parsed !== undefined) value = parsed;
     } else {
       let comment = -1;
       for (let i = 1; i < value.length; i += 1) {
@@ -61,6 +68,22 @@ export function parseEnv(source: string): EnvMap {
   return out;
 }
 
+/**
+ * Render a value for a `.env` assignment. Values that need quoting are wrapped
+ * in double quotes and escaped with the same rules `parseEnv` understands, so
+ * generated files round-trip and cannot gain an extra assignment.
+ */
+export function formatEnvValue(value: string): string {
+  if (!/[\s#"']/.test(value)) return value;
+  const escaped = value
+    .replaceAll("\\", "\\\\")
+    .replaceAll('"', '\\"')
+    .replaceAll("\n", "\\n")
+    .replaceAll("\r", "\\r")
+    .replaceAll("\t", "\\t");
+  return `"${escaped}"`;
+}
+
 export function stringifyEnv(map: EnvMap): string {
   return Object.entries(map)
     .map(([k, v]) => {
@@ -72,9 +95,7 @@ export function stringifyEnv(map: EnvMap): string {
       if (/[\r\n]/.test(v)) {
         throw new Error(`environment variable ${k} contains a newline`);
       }
-      const needsQuote = /[\s#"']/.test(v);
-      const rendered = needsQuote ? `"${v.replaceAll('"', '\\"')}"` : v;
-      return `${k}=${rendered}`;
+      return `${k}=${formatEnvValue(v)}`;
     })
     .join("\n");
 }
