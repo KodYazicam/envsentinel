@@ -105,12 +105,13 @@ function convertProperty(
   const property = raw as Record<string, unknown>;
   rejectUnsupported(property, source, label);
 
-  if (property.type !== undefined && typeNames(property.type) === undefined) {
+  const declaredNames = typeNames(property.type);
+  if (property.type !== undefined && declaredNames === undefined) {
     fail(source, `${label}: "type" must be a string or an array of strings`);
   }
-  const declaredTypes = (typeNames(property.type) ?? []).filter((name) => name !== "null");
+  const declaredTypes = (declaredNames ?? []).filter((name) => name !== "null");
   if (property.type !== undefined && declaredTypes.length === 0) {
-    fail(source, `${label}: "null" is not an environment variable type`);
+    fail(source, `${label}: "type" must include a non-null type`);
   }
   if (declaredTypes.length > 1) {
     fail(source, `${label}: multiple types are not supported (${declaredTypes.join(", ")})`);
@@ -171,7 +172,12 @@ function convertProperty(
 export function convertJsonSchema(raw: unknown, source: string): { name?: string; fields: Record<string, FieldSchema> } {
   if (!isRecord(raw)) fail(source, "expected a JSON Schema object");
   const data = raw as Record<string, unknown>;
-  if (!hasObjectType(data.type)) {
+  const rootNames = typeNames(data.type);
+  if (data.type !== undefined && rootNames === undefined) {
+    fail(source, `"type" must be a string or an array of strings at the root`);
+  }
+  const rootTypes = (rootNames ?? ["object"]).filter((name) => name !== "null");
+  if (rootTypes.length !== 1 || rootTypes[0] !== "object") {
     fail(source, `expected "type": "object" at the root`);
   }
   rejectUnsupported(data, source, "root");

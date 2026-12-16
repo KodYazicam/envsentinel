@@ -145,6 +145,16 @@ describe("standard JSON Schema import", () => {
       /multiple types are not supported/,
     ],
     [
+      "multiple root types",
+      { type: ["object", "string"], properties: {} },
+      /expected "type": "object" at the root/,
+    ],
+    [
+      "empty property type",
+      { type: "object", properties: { A: { type: [] } } },
+      /"type" must include a non-null type/,
+    ],
+    [
       "object enum value",
       { type: "object", properties: { A: { enum: [{ a: 1 }] } } },
       /enum values must be strings, numbers, or booleans/,
