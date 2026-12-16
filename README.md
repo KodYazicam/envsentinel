@@ -228,9 +228,34 @@ Default env file: `.env`.
 | `--strict-file` | Do not fill missing schema keys from `process.env` |
 | `--fix` | `check` appends missing keys that have a `default` to the env file (created if absent), then validates. Only key names are reported |
 | `--json` | `check` / `scan` print one machine-readable JSON object instead of the human report |
+| `--workspace` | `check` / `example` / `types` / `diff` run in every package of `envsentinel.workspace.json` |
 | `-o, --out` | Output path for `example` / `types` (default `.env.example` / `env.d.ts`) |
 
 Every value flag also accepts the `--flag=value` form, for example `--schema=env.schema.json` or `-o=env.d.ts`.
+
+### Monorepos
+
+In a monorepo every package usually has its own `env.schema.json` and `.env`. List the package directories once in `envsentinel.workspace.json` at the repository root:
+
+```json
+{ "packages": ["apps/*", "packages/*"] }
+```
+
+`*` matches inside a single path segment; every matched directory is a package. Then pass `--workspace`:
+
+```bash
+envsentinel check --workspace --strict-file
+envsentinel check --workspace --json   # one aggregate object
+envsentinel example --workspace
+envsentinel types --workspace
+envsentinel diff --workspace
+```
+
+Options apply to each package and resolve relative to that package (so `--schema custom.json` means `<package>/custom.json`). Human output prefixes each package with `# apps/api`. A package that cannot load is reported and the remaining packages still run; the exit code is 1 if any package fails. `check --workspace --json` prints a single document:
+
+```json
+{ "ok": false, "packages": [{ "package": "apps/api", "ok": true, "env": ".env", "variables": 2, "issues": [] }] }
+```
 
 `--json` never contains **values** — only issue metadata, counts, and leak locations — so piping the report into CI logs or another tool cannot leak secrets:
 
