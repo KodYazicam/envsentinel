@@ -9,6 +9,7 @@ import {
   type Issue,
 } from "./schema.js";
 import { diffExample, scanText, type Leak } from "./scan.js";
+import { defaultSchemaName, schemaFromEnv } from "./init.js";
 
 export interface ProjectInput {
   root?: string;
@@ -50,6 +51,17 @@ export interface ScanSecretsOutput {
   count: number;
   truncated: boolean;
   leaks: Leak[];
+}
+
+export interface InitSchemaInput {
+  root?: string;
+  env?: string;
+  name?: string;
+}
+
+export interface InitSchemaOutput {
+  env: string;
+  content: string;
 }
 
 export interface DiffEnvInput {
@@ -190,6 +202,20 @@ export function scanSecrets(input: ScanSecretsInput = {}): ScanSecretsOutput {
     truncated: leaks.length > limit,
     leaks: leaks.slice(0, limit),
   };
+}
+
+/**
+ * Infer a schema from an existing env file, like `envsentinel init`, and
+ * return the JSON instead of writing it. Values are never copied.
+ */
+export function initSchema(input: InitSchemaInput = {}): InitSchemaOutput {
+  const root = resolve(input.root ?? process.cwd());
+  const envName = input.env ?? ".env";
+  const envPath = resolve(root, envName);
+  if (!existsSync(envPath)) throw new Error(`missing ${envName}`);
+  const source = readTextFile(envPath, envName);
+  const schema = schemaFromEnv(source, input.name ?? defaultSchemaName(root));
+  return { env: envName, content: `${JSON.stringify(schema, null, 2)}\n` };
 }
 
 export function diffEnv(input: DiffEnvInput = {}): DiffEnvOutput {

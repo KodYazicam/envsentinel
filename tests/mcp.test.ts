@@ -6,6 +6,7 @@ import {
   diffEnv,
   generateExample,
   generateTypes,
+  initSchema,
   scanSecrets,
   validateEnvironment,
 } from "../src/mcp-tools.js";
@@ -118,6 +119,36 @@ describe("envsentinel mcp tools", () => {
     expect(result.ok).toBe(true);
     expect(result.missing).toEqual([]);
     expect(result.extra).toEqual([]);
+  });
+
+  it("infers a schema from an env file without copying values", () => {
+    const root = mkdtempSync(join(tmpdir(), "envsentinel-mcp-init-"));
+    writeFileSync(
+      join(root, ".env"),
+      "# HTTP port\nPORT=3000\nDATABASE_URL=postgres://user:pass@localhost:5432/app\nEMPTY=\n",
+    );
+
+    const result = initSchema({ root, name: "demo" });
+    expect(result.env).toBe(".env");
+    const schema = JSON.parse(result.content) as {
+      name: string;
+      fields: Record<string, Record<string, unknown>>;
+    };
+    expect(schema.name).toBe("demo");
+    expect(schema.fields.PORT).toMatchObject({ type: "number", required: true, description: "HTTP port" });
+    expect(schema.fields.DATABASE_URL).toMatchObject({ type: "url", required: true });
+    expect(schema.fields.EMPTY).toMatchObject({ type: "string", required: false });
+    // A real value must never land in the schema that gets committed.
+    expect(result.content).not.toContain("postgres://user:pass");
+    expect(result.content).not.toContain("3000");
+  });
+
+  it("uses the package name for an inferred schema and rejects a missing env file", () => {
+    const root = mkdtempSync(join(tmpdir(), "envsentinel-mcp-init-name-"));
+    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "my-app" }));
+    writeFileSync(join(root, ".env"), "A=1\n");
+    expect(JSON.parse(initSchema({ root }).content).name).toBe("my-app");
+    expect(() => initSchema({ root, env: "nope.env" })).toThrow(/missing nope\.env/);
   });
 
   it("creates an MCP server with tools registered", () => {

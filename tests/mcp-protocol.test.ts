@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { createMcpServer } from "../src/mcp.js";
 import { FAKE_OPENAI_KEY } from "./fixtures.js";
 
-const TOOL_NAMES = ["diff_env", "generate_example", "generate_types", "scan_secrets", "validate_env"];
+const TOOL_NAMES = ["diff_env", "generate_example", "generate_types", "init_schema", "scan_secrets", "validate_env"];
 
 function fixture(): string {
   const root = mkdtempSync(join(tmpdir(), "envsentinel-protocol-"));
