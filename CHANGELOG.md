@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `envsentinel init`: infer `env.schema.json` from an existing env file. Types
+  come from each value, secret-looking string keys get `"secret": true`, and
+  comment lines directly above a key become its `description`. Values are
+  never copied into the schema. Refuses to overwrite unless `--force`; `-o -`
+  prints to stdout.
+- `parseEnvEntries` (library): assignments in order with the comment block
+  above each key; `parseEnv` keeps its exact behaviour.
 - `--workspace` for `check`, `example`, `types`, and `diff`: every package listed
   in `envsentinel.workspace.json` (relative directory globs, `*` matches one path
   segment) runs with the same options. `check --workspace --json` emits one
