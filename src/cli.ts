@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import { resolve, relative } from "node:path";
-import { formatEnvValue, duplicateKeys, parseEnv } from "./parse.js";
+import { formatEnvValue, duplicateKeys, ownValue, parseEnv, setOwn } from "./parse.js";
 import { validateEnv, exampleFromSchema, typesFromSchema, type Issue } from "./schema.js";
 import { scanText, diffExample } from "./scan.js";
 import { loadSchema, loadEnvEntries, readTextFile, walkScanFiles } from "./project.js";
@@ -126,19 +126,21 @@ interface CheckReport {
 function checkProject(cwd: string, options: CheckOptions): { report: CheckReport; fixedLine?: string } {
   const { schema } = loadSchema(cwd, options.schema);
   const entries = loadEnvEntries(cwd, options.env);
-  const fileEnv: Record<string, string> = {};
+  // Object.fromEntries defines own properties: a key named "__proto__" is kept.
   // A later assignment for the same key wins; duplicates are reported below.
-  for (const entry of entries) fileEnv[entry.key] = entry.value;
+  const fileEnv: Record<string, string> = Object.fromEntries(
+    entries.map((entry) => [entry.key, entry.value]),
+  );
   const fixed: string[] = [];
   let fixedLine: string | undefined;
   if (options.fix) {
-    const defaults: Record<string, string> = {};
+    const defaults: Array<[string, string]> = [];
     for (const [key, field] of Object.entries(schema.fields)) {
-      if (fileEnv[key] === undefined && field.default !== undefined && field.default !== "") {
-        defaults[key] = field.default;
+      if (!Object.hasOwn(fileEnv, key) && field.default !== undefined && field.default !== "") {
+        defaults.push([key, field.default]);
       }
     }
-    if (Object.keys(defaults).length > 0) {
+    if (defaults.length > 0) {
       const path = resolve(cwd, options.env);
       let existing = "";
       try {
@@ -151,7 +153,7 @@ function checkProject(cwd: string, options: CheckOptions): { report: CheckReport
         }
       }
       if (existing && !existing.endsWith("\n")) existing += "\n";
-      const block = Object.entries(defaults)
+      const block = defaults
         .map(([key, value]) => `${key}=${formatEnvValue(value)}`)
         .join("\n");
       try {
@@ -159,16 +161,17 @@ function checkProject(cwd: string, options: CheckOptions): { report: CheckReport
       } catch (error) {
         throw new Error(`${options.env}: cannot write env file (${(error as Error).message})`);
       }
-      Object.assign(fileEnv, defaults);
-      fixed.push(...Object.keys(defaults));
+      for (const [key, value] of defaults) setOwn(fileEnv, key, value);
+      fixed.push(...defaults.map(([key]) => key));
       fixedLine = `fixed  ${fixed.join(", ")}`;
     }
   }
   const merged: Record<string, string | undefined> = { ...fileEnv };
   if (!options.strictFile) {
     for (const key of Object.keys(schema.fields)) {
-      if (merged[key] === undefined && process.env[key] !== undefined) {
-        merged[key] = process.env[key];
+      if (!Object.hasOwn(merged, key)) {
+        const fromProcess = ownValue(process.env, key);
+        if (fromProcess !== undefined) setOwn(merged, key, fromProcess);
       }
     }
   }
