@@ -34,6 +34,56 @@ const SECRET_VALUE = [
 const SKIP_SCAN =
   /(^|\/)(\.env\.example|\.env\.sample|\.env\.template|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb|bun\.lock|Cargo\.lock|go\.sum)$/i;
 
+/**
+ * Text formats that can hold an assignment or an embedded credential. Keep
+ * this to text: binary formats are never parsed as UTF-8.
+ */
+const SCAN_EXTENSIONS = new Set([
+  "env", "ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts",
+  "json", "jsonc", "json5", "yml", "yaml", "toml", "ini", "cfg", "conf",
+  "properties", "xml", "md", "mdx", "py", "sh", "bash", "zsh", "fish",
+  "ps1", "bat", "cmd", "go", "rs", "java", "kt", "kts", "rb", "php", "cs",
+  "swift", "scala", "tf", "tfvars", "hcl", "sql", "txt", "rst", "adoc",
+  "vue", "svelte", "astro", "pem", "key", "crt", "cer", "gradle", "groovy",
+  "lua", "pl", "r", "dart", "ex", "exs", "erl", "hs", "clj", "cljs",
+  "coffee",
+]);
+
+/** Files that commonly hold credentials without having an extension. */
+const SCAN_FILENAMES = new Set([
+  "Dockerfile",
+  "Containerfile",
+  "Makefile",
+  "Jenkinsfile",
+  "Vagrantfile",
+  "Procfile",
+  ".npmrc",
+  ".pypirc",
+  ".netrc",
+  ".git-credentials",
+  ".htpasswd",
+  ".pgpass",
+  ".my.cnf",
+  ".flaskenv",
+  "credentials",
+  "kubeconfig",
+  "id_rsa",
+  "id_dsa",
+  "id_ecdsa",
+  "id_ed25519",
+]);
+
+/** Whether a file name is worth reading during a recursive secret scan. */
+export function isScannableFile(name: string): boolean {
+  if (!shouldScanFile(name)) return false;
+  if (name.startsWith(".env")) return true;
+  if (SCAN_FILENAMES.has(name)) return true;
+  if (name.startsWith("Dockerfile.") || name.startsWith("Containerfile.")) return true;
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0) return false;
+  return SCAN_EXTENSIONS.has(name.slice(dot + 1).toLowerCase());
+}
+
 const SKIP_DIRS = new Set([
   "node_modules",
   ".git",
