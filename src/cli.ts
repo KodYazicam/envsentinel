@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, writeFileSync, statSync } from "node:fs";
-import { resolve, relative } from "node:path";
+import { basename, resolve, relative } from "node:path";
 import { formatEnvValue, duplicateKeys, ownValue, parseEnv, setOwn } from "./parse.js";
 import { validateEnv, exampleFromSchema, typesFromSchema, type Issue } from "./schema.js";
-import { scanTextWithFingerprints, diffExample, type FingerprintedLeak } from "./scan.js";
+import { scanTextWithFingerprints, diffExample, isScannableFile, type FingerprintedLeak } from "./scan.js";
 import { applyBaseline, baselineFromLeaks, loadBaseline, type Baseline } from "./baseline.js";
 import { sarifFromLeaks } from "./sarif.js";
 import { isExcludedPath, loadSchema, loadEnvEntries, readTextFile, walkScanFiles } from "./project.js";
+import { stagedScanFiles } from "./git.js";
 import { loadWorkspace } from "./workspace.js";
 import { defaultSchemaName, schemaFromEnv } from "./init.js";
 import { invokedDirectly } from "./main.js";
@@ -21,7 +22,7 @@ Nothing is uploaded. There is no cloud.
 
 Usage:
   envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json | --github] [--workspace]
-  envsentinel scan [dir] [--exclude path]... [--json | --sarif | --github] [--baseline file | --write-baseline file]
+  envsentinel scan [dir] [--exclude path]... [--staged] [--json | --sarif | --github] [--baseline file | --write-baseline file]
   envsentinel example [--schema file] [-o .env.example] [--check] [--workspace]
   envsentinel types [--schema file] [-o env.d.ts] [--check] [--workspace]
   envsentinel diff [--example .env.example] [--env .env] [--workspace]
@@ -55,6 +56,8 @@ scan:
   node_modules, .git, dist, .venv, vendor, lockfiles, and .env.example.
   --exclude skips another file or directory (resolved from the current
   directory; repeat the flag for more paths).
+  --staged scans the content staged in git (the index) instead of the
+  working tree, for a pre-commit hook; it cannot be combined with a target.
   --json prints one JSON object with the leak list (no secret values).
   --sarif prints a SARIF 2.1.0 log instead, for GitHub code scanning.
   --github prints GitHub Actions annotations instead (one ::error per leak,
@@ -379,7 +382,7 @@ const COMMAND_FLAGS: Record<string, FlagSpec> = {
   },
   scan: {
     values: ["--baseline", "--write-baseline", "--exclude"],
-    booleans: ["--json", "--sarif", "--github", "--workspace"],
+    booleans: ["--json", "--sarif", "--github", "--workspace", "--staged"],
   },
   example: { values: ["--schema", "-o", "--out"], booleans: ["--check", "--workspace"] },
   types: { values: ["--schema", "-o", "--out"], booleans: ["--check", "--workspace"] },
@@ -565,43 +568,58 @@ export function run(argv: string[], cwd = process.cwd()): number {
       }
       const positional = parsed.positionals[0];
       const target = resolve(cwd, positional ?? ".");
-      if (!existsSync(target)) {
+      const staged = has("--staged");
+      if (staged && parsed.positionals.length > 0) {
+        throw new Error("--staged cannot be combined with a scan target");
+      }
+      if (!staged && !existsSync(target)) {
         console.error(`scan target not found: ${positional ?? "."}`);
         return 1;
       }
-      const stat = statSync(target);
-      if (!stat.isDirectory() && !stat.isFile()) {
+      const stat = staged ? undefined : statSync(target);
+      if (stat && !stat.isDirectory() && !stat.isFile()) {
         // Reading a FIFO, socket, or device can block forever.
         console.error(`scan target is not a file or directory: ${positional ?? "."}`);
         return 1;
       }
-      const explicitFile = stat.isFile();
+      const explicitFile = stat?.isFile() ?? false;
       const excludes = all("--exclude").map((path) => resolve(cwd, path));
-      const files = (
-        stat.isDirectory() ? walkScanFiles(target) : [target]
-      ).filter((file) => !isExcludedPath(file, excludes));
-      if (explicitFile && files.length === 0) {
-        console.error(`scan target is excluded: ${positional ?? "."}`);
-        return 1;
-      }
       let scanned = 0;
       const leaks: FingerprintedLeak[] = [];
-      for (const file of files) {
-        let source = "";
-        try {
-          source = readFileSync(file, "utf8");
-        } catch (error) {
-          // A file the user named explicitly must not look like a clean scan.
-          if (explicitFile) {
-            console.error(`${positional ?? file}: cannot read file (${(error as Error).message})`);
-            return 1;
-          }
-          continue;
-        }
+      const scanSource = (label: string, source: string): void => {
         // Count what was actually read: an unreadable file in the tree is not
         // a scanned file, matching the MCP tool's accounting.
         scanned += 1;
-        leaks.push(...scanTextWithFingerprints(relative(cwd, file) || file, source));
+        leaks.push(...scanTextWithFingerprints(label, source));
+      };
+      if (staged) {
+        for (const file of stagedScanFiles(cwd)) {
+          if (isExcludedPath(file.path, excludes)) continue;
+          if (!isScannableFile(basename(file.path))) continue;
+          scanSource(relative(cwd, file.path) || file.path, file.source);
+        }
+      } else {
+        const files = (
+          stat?.isDirectory() ? walkScanFiles(target) : [target]
+        ).filter((file) => !isExcludedPath(file, excludes));
+        if (explicitFile && files.length === 0) {
+          console.error(`scan target is excluded: ${positional ?? "."}`);
+          return 1;
+        }
+        for (const file of files) {
+          let source = "";
+          try {
+            source = readFileSync(file, "utf8");
+          } catch (error) {
+            // A file the user named explicitly must not look like a clean scan.
+            if (explicitFile) {
+              console.error(`${positional ?? file}: cannot read file (${(error as Error).message})`);
+              return 1;
+            }
+            continue;
+          }
+          scanSource(relative(cwd, file) || file, source);
+        }
       }
       if (writeBaselineName !== undefined) {
         const content = `${JSON.stringify(baselineFromLeaks(leaks), null, 2)}\n`;
