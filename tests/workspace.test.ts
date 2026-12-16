@@ -71,6 +71,18 @@ describe("loadWorkspace", () => {
     expect(loadWorkspace(root).packages).toEqual([join(root, "apps/node_modules")]);
   });
 
+  it("skips non-directories and names that do not match the wildcard", () => {
+    const root = monorepo();
+    writeFileSync(join(root, "apps", "README.md"), "");
+    mkdirSync(join(root, "apps", "legacy"));
+    writeFileSync(
+      join(root, "envsentinel.workspace.json"),
+      JSON.stringify({ packages: ["apps/a*"] }),
+    );
+
+    expect(loadWorkspace(root).packages).toEqual([join(root, "apps/api")]);
+  });
+
   it("loads a config saved with a UTF-8 BOM", () => {
     const root = monorepo();
     writeFileSync(
