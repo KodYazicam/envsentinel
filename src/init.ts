@@ -55,12 +55,13 @@ export function inferField(key: string, value: string, description?: string): Fi
 }
 
 export function schemaFromEnv(source: string, name?: string): EnvSchema {
-  const fields: Record<string, FieldSchema> = {};
-  // A later assignment for the same key wins, matching parseEnv.
+  // A Map keeps every key, including "__proto__" and "constructor"; a later
+  // assignment for the same key wins, matching parseEnv.
+  const fields = new Map<string, FieldSchema>();
   for (const entry of parseEnvEntries(source)) {
-    fields[entry.key] = inferField(entry.key, entry.value, entry.description);
+    fields.set(entry.key, inferField(entry.key, entry.value, entry.description));
   }
-  return { ...(name ? { name } : {}), fields };
+  return { ...(name ? { name } : {}), fields: Object.fromEntries(fields) };
 }
 
 /** package.json "name" as the schema label, or undefined when there is none. */
