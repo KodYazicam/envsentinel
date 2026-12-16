@@ -9,6 +9,28 @@ export interface LoadedSchema {
   path: string;
 }
 
+/** Strip a UTF-8 BOM: Windows editors add one and JSON.parse rejects it. */
+function stripBom(text: string): string {
+  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+}
+
+/**
+ * V8 appends a snippet of the input to JSON.parse errors. Schema files can
+ * contain secret-looking defaults, so keep only the reason.
+ */
+function jsonErrorReason(message: string): string {
+  return message.replace(/, "[\s\S]*" is not valid JSON$/, "").replace(/ is not valid JSON$/, "");
+}
+
+/** Read a text file, prefixing I/O failures with the caller's label. */
+export function readTextFile(path: string, label: string): string {
+  try {
+    return readFileSync(path, "utf8");
+  } catch (error) {
+    throw new Error(`${label}: cannot read (${(error as Error).message})`);
+  }
+}
+
 export function loadSchema(cwd: string, explicit?: string): LoadedSchema {
   const candidates = explicit ? [explicit] : ["env.schema.json", "envsentinel.schema.json"];
   for (const name of candidates) {
@@ -22,9 +44,9 @@ export function loadSchema(cwd: string, explicit?: string): LoadedSchema {
       throw new Error(`${name}: cannot read schema (${(error as Error).message})`);
     }
     try {
-      raw = JSON.parse(content);
+      raw = JSON.parse(stripBom(content));
     } catch (error) {
-      throw new Error(`${name}: invalid JSON (${(error as Error).message})`);
+      throw new Error(`${name}: invalid JSON (${jsonErrorReason((error as Error).message)})`);
     }
     return { schema: parseSchema(raw, name), path };
   }
@@ -52,6 +74,8 @@ export function walkScanFiles(dir: string, acc: string[] = []): string[] {
   } catch {
     return acc;
   }
+  // Stable order keeps scan --json output deterministic across platforms.
+  entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   for (const entry of entries) {
     if (shouldSkipDir(entry.name)) continue;
     // A repository can contain symlinks to files outside the requested scan root.
@@ -59,7 +83,11 @@ export function walkScanFiles(dir: string, acc: string[] = []): string[] {
     if (entry.isSymbolicLink()) continue;
     const abs = join(dir, entry.name);
     if (entry.isDirectory()) walkScanFiles(abs, acc);
-    else if (entry.isFile() && isScannableFile(entry.name)) {
+    else if (
+      // Only regular files: reading a FIFO, socket, or device can block forever.
+      entry.isFile() &&
+      isScannableFile(entry.name)
+    ) {
       acc.push(abs);
     }
   }

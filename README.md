@@ -230,6 +230,8 @@ Default env file: `.env`.
 | `--json` | `check` / `scan` print one machine-readable JSON object instead of the human report |
 | `-o, --out` | Output path for `example` / `types` (default `.env.example` / `env.d.ts`) |
 
+Every value flag also accepts the `--flag=value` form, for example `--schema=env.schema.json` or `-o=env.d.ts`.
+
 `--json` never contains **values** — only issue metadata, counts, and leak locations — so piping the report into CI logs or another tool cannot leak secrets:
 
 ```json
