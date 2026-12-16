@@ -41,6 +41,51 @@ BAD
     expect(env.B).toBe("value");
     expect(env.C).toBe("quoted # kept");
   });
+
+  it("parses multi-line double-quoted values", () => {
+    const begin = ["-----BEGIN", "RSA PRIVATE KEY-----"].join(" ");
+    const end = ["-----END", "RSA PRIVATE KEY-----"].join(" ");
+    const pem = `${begin}\nMIIEpAIBAAKCAQEA\n${end}`;
+    const env = parseEnv(`PRIVATE_KEY="${pem}"\nAFTER=1\n`);
+    expect(env.PRIVATE_KEY).toBe(pem);
+    expect(env.AFTER).toBe("1");
+  });
+
+  it("parses multi-line single-quoted values literally", () => {
+    const env = parseEnv(`CREDS='{\n  "a": 1,\n  "path": "C:\\\\dir"\n}'\nNEXT=x\n`);
+    expect(env.CREDS).toBe('{\n  "a": 1,\n  "path": "C:\\\\dir"\n}');
+    expect(env.NEXT).toBe("x");
+  });
+
+  it("keeps comments and assignments inside a multi-line value", () => {
+    const env = parseEnv(`A="line1\n# not a comment\nB=not-an-assignment\nline4"\nB=real\n`);
+    expect(env.A).toBe("line1\n# not a comment\nB=not-an-assignment\nline4");
+    expect(env.B).toBe("real");
+  });
+
+  it("handles CRLF and escapes across lines", () => {
+    const env = parseEnv('A="one\\r\\ntwo"\r\nB=2\r\nC="end\\\nslash"\r\n');
+    expect(env.A).toBe("one\r\ntwo");
+    expect(env.B).toBe("2");
+    expect(env.C).toBe("end\nslash");
+  });
+
+  it("ignores a comment after the closing quote of a multi-line value", () => {
+    expect(parseEnv('A="x\ny" # trailing\n').A).toBe("x\ny");
+  });
+
+  it("keeps an unterminated multi-line quote as raw text", () => {
+    const env = parseEnv('A="one\ntwo\nB=3\n');
+    expect(Object.keys(env)).toEqual(["A"]);
+    expect(env.A).toContain('"one\ntwo');
+    expect(env.A).toContain("B=3");
+  });
+
+  it("stays linear for a large unterminated quote", () => {
+    const lines = Array.from({ length: 30_000 }, (_, i) => `line ${i} ${"x".repeat(40)}`);
+    const env = parseEnv(`A="${lines.join("\n")}`);
+    expect(env.A.length).toBeGreaterThan(lines.join("\n").length);
+  });
 });
 
 describe("stringifyEnv", () => {

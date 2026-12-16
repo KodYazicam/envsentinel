@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Multi-line quoted values in `.env` files (PEM keys, JSON blobs): the closing
+  quote ends the value, continuation lines are kept verbatim, and the parse
+  stays linear. Double quotes keep escape handling across lines; single quotes
+  stay literal.
 - Standard JSON Schema (Draft 2020-12) import. A schema without a `fields`
   map is auto-detected (a `json-schema.org` `$schema`, or `properties` at an
   object root) and converted to envsentinel fields: types, `format`
