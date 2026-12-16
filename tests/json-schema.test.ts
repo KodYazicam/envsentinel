@@ -132,6 +132,18 @@ describe("standard JSON Schema import", () => {
     expect(readFileSync(join(dir, "env.d.ts"), "utf8")).toContain("export interface Env");
   });
 
+  it("infers json for object and array properties without an explicit type", () => {
+    const schema = parseSchema({
+      type: "object",
+      properties: {
+        OBJ: { properties: { A: { type: "string" } } },
+        ARR: { items: { type: "number" } },
+      },
+    });
+    expect(schema.fields.OBJ.type).toBe("json");
+    expect(schema.fields.ARR.type).toBe("json");
+  });
+
   it("ignores validation keywords that envsentinel cannot enforce", () => {
     const schema = parseSchema({
       type: "object",
@@ -181,6 +193,26 @@ describe("standard JSON Schema import", () => {
       "non-object properties",
       { $schema: draft, type: "object", properties: [] },
       /"properties" must be an object/,
+    ],
+    [
+      "non-string root type",
+      { $schema: draft, type: 5 },
+      /"type" must be a string or an array of strings at the root/,
+    ],
+    [
+      "non-string property type",
+      { $schema: draft, type: "object", properties: { A: { type: [5] } } },
+      /"type" must be a string or an array of strings/,
+    ],
+    [
+      "non-array required",
+      { $schema: draft, type: "object", required: "A", properties: { A: { type: "string" } } },
+      /"required" must be an array of strings/,
+    ],
+    [
+      "invalid property name",
+      { $schema: draft, type: "object", properties: { "bad-key": { type: "string" } } },
+      /invalid field name "bad-key"/,
     ],
     [
       "non-object root",

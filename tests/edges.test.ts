@@ -276,6 +276,16 @@ describe("entrypoint and version", () => {
     expect(invokedDirectly("not a url")).toBe(false);
   });
 
+  it("returns false when there is no entry script", () => {
+    const saved = process.argv[1];
+    process.argv[1] = "";
+    try {
+      expect(invokedDirectly("file:///x")).toBe(false);
+    } finally {
+      process.argv[1] = saved;
+    }
+  });
+
   it("reads the package version and falls back for a missing package.json", () => {
     const pkg = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8")) as { version: string };
     expect(packageVersion()).toBe(pkg.version);
