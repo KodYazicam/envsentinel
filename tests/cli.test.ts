@@ -390,3 +390,26 @@ describe("cli command surface", () => {
     expect(result.out.join("\n")).toContain("Usage:");
   });
 });
+
+describe("prototype-named keys", () => {
+  it("checks, fixes, and re-inits without losing them", () => {
+    const dir = project(
+      JSON.parse(
+        '{"fields":{"__proto__":{"type":"string","default":"x"},"constructor":{"type":"number","default":"42"}}}',
+      ),
+    );
+
+    const first = capture(() => run(["check", "--fix"], dir));
+    expect(first.code).toBe(0);
+    expect(readFileSync(join(dir, ".env"), "utf8")).toBe("__proto__=x\nconstructor=42\n");
+
+    const second = capture(() => run(["check", "--strict-file"], dir));
+    expect(second.code).toBe(0);
+    expect(second.out.join("\n")).toContain("ok  2 variables");
+
+    expect(capture(() => run(["init", "--force"], dir)).code).toBe(0);
+    const inferred = JSON.parse(readFileSync(join(dir, "env.schema.json"), "utf8"));
+    expect(Object.keys(inferred.fields).sort()).toEqual(["__proto__", "constructor"]);
+    expect(capture(() => run(["check", "--strict-file"], dir)).code).toBe(0);
+  });
+});

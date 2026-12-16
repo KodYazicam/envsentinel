@@ -200,21 +200,22 @@ export function convertJsonSchema(raw: unknown, source: string): { name?: string
     required = data.required as string[];
   }
   for (const key of required) {
-    if (!(key in properties)) {
+    if (!Object.hasOwn(properties, key)) {
       fail(source, `"required" names "${key}", but it is not in "properties"`);
     }
   }
 
-  const fields: Record<string, FieldSchema> = {};
+  // A Map keeps every property name, including "__proto__" and "constructor".
+  const fields = new Map<string, FieldSchema>();
   for (const [key, value] of Object.entries(properties)) {
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
       fail(source, `invalid field name "${key}"`);
     }
-    fields[key] = convertProperty(key, value, required.includes(key), source);
+    fields.set(key, convertProperty(key, value, required.includes(key), source));
   }
 
   return {
     name: typeof data.title === "string" ? data.title : undefined,
-    fields,
+    fields: Object.fromEntries(fields),
   };
 }
