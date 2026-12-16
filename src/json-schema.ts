@@ -167,6 +167,18 @@ function convertProperty(
         ? property.title
         : undefined;
 
+  // JSON Schema only applies "pattern" to strings. A number or object field
+  // keeps its previous behavior and the assertion stays unenforced.
+  let pattern: string | undefined;
+  if (property.pattern !== undefined) {
+    if (typeof property.pattern !== "string") {
+      fail(source, `${label}: "pattern" must be a string`);
+    }
+    if (type === "string" || type === "url" || type === "email" || type === "enum") {
+      pattern = property.pattern;
+    }
+  }
+
   let secret: boolean | undefined;
   if (property.writeOnly === true) secret = true;
   const extension = property["x-envsentinel"];
@@ -181,6 +193,7 @@ function convertProperty(
     values,
     secret,
     description,
+    pattern,
   };
 }
 
