@@ -480,6 +480,64 @@ describe("cli command surface", () => {
   });
 });
 
+describe("diff --json", () => {
+  it("prints one object and keeps stderr quiet", () => {
+    const dir = project({ fields: {} });
+    writeFileSync(join(dir, ".env.example"), "A=1\nB=2\n");
+    writeFileSync(join(dir, ".env"), "B=2\nC=3\n");
+
+    const result = capture(() => run(["diff", "--json"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err).toEqual([]);
+    expect(JSON.parse(result.out.join("\n"))).toEqual({
+      ok: false,
+      example: ".env.example",
+      env: ".env",
+      missing: ["A"],
+      extra: ["C"],
+    });
+  });
+
+  it("is ok when there are only extra keys", () => {
+    const dir = project({ fields: {} });
+    writeFileSync(join(dir, ".env.example"), "A=1\n");
+    writeFileSync(join(dir, ".env"), "A=1\nB=2\n");
+
+    const result = capture(() => run(["diff", "--json"], dir));
+    expect(result.code).toBe(0);
+    const report = JSON.parse(result.out.join("\n"));
+    expect(report.ok).toBe(true);
+    expect(report.extra).toEqual(["B"]);
+  });
+
+  it("keeps a missing example a plain error", () => {
+    const dir = project({ fields: {} });
+    const result = capture(() => run(["diff", "--json"], dir));
+    expect(result.code).toBe(1);
+    expect(result.out).toEqual([]);
+    expect(result.err.join("\n")).toContain("missing .env.example");
+  });
+
+  it("prints one aggregate object in --workspace mode", () => {
+    const dir = mkdtempSync(join(tmpdir(), "envsentinel-diff-ws-"));
+    writeFileSync(join(dir, "envsentinel.workspace.json"), JSON.stringify({ packages: ["apps/*"] }));
+    mkdirSync(join(dir, "apps", "api"), { recursive: true });
+    mkdirSync(join(dir, "apps", "web"), { recursive: true });
+    writeFileSync(join(dir, "apps", "api", ".env.example"), "A=1\n");
+    writeFileSync(join(dir, "apps", "api", ".env"), "A=1\n");
+    writeFileSync(join(dir, "apps", "web", ".env"), "B=1\n");
+
+    const result = capture(() => run(["diff", "--workspace", "--json"], dir));
+    expect(result.code).toBe(1);
+    const report = JSON.parse(result.out.join("\n"));
+    expect(report.ok).toBe(false);
+    expect(report.packages).toEqual([
+      { package: "apps/api", ok: true, example: ".env.example", env: ".env", missing: [], extra: [] },
+      { package: "apps/web", ok: false, error: "missing .env.example" },
+    ]);
+  });
+});
+
 describe("prototype-named keys", () => {
   it("checks, fixes, and re-inits without losing them", () => {
     const dir = project(
