@@ -2,7 +2,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseEnv, type EnvMap } from "./parse.js";
 import { parseSchema, type EnvSchema } from "./schema.js";
-import { shouldSkipDir } from "./scan.js";
+import { shouldScanFile, shouldSkipDir } from "./scan.js";
 
 export interface LoadedSchema {
   schema: EnvSchema;
@@ -36,7 +36,13 @@ export function loadSchema(cwd: string, explicit?: string): LoadedSchema {
 export function loadEnvFile(cwd: string, name: string): EnvMap {
   const path = resolve(cwd, name);
   if (!existsSync(path)) return {};
-  return parseEnv(readFileSync(path, "utf8"));
+  let content: string;
+  try {
+    content = readFileSync(path, "utf8");
+  } catch (error) {
+    throw new Error(`${name}: cannot read env file (${(error as Error).message})`);
+  }
+  return parseEnv(content);
 }
 
 export function walkScanFiles(dir: string, acc: string[] = []): string[] {
@@ -53,7 +59,10 @@ export function walkScanFiles(dir: string, acc: string[] = []): string[] {
     if (entry.isSymbolicLink()) continue;
     const abs = join(dir, entry.name);
     if (entry.isDirectory()) walkScanFiles(abs, acc);
-    else if (/\.(env|ts|js|mjs|cjs|json|yml|yaml|md|py)$/i.test(entry.name) || entry.name.startsWith(".env")) {
+    else if (
+      (/\.(env|ts|js|mjs|cjs|json|yml|yaml|md|py)$/i.test(entry.name) || entry.name.startsWith(".env")) &&
+      shouldScanFile(entry.name)
+    ) {
       acc.push(abs);
     }
   }
