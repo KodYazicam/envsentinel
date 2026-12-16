@@ -6,9 +6,9 @@ branding:
   color: purple
 inputs:
   schema:
-    description: Path to env.schema.json
+    description: Path to env.schema.json. When omitted, env.schema.json then envsentinel.schema.json are tried.
     required: false
-    default: env.schema.json
+    default: ""
   env-file:
     description: Path to the env file to check
     required: false
@@ -36,12 +36,19 @@ runs:
         npm run build
     - name: Check env
       shell: bash
+      env:
+        SCHEMA: ${{ inputs.schema }}
+        ENV_FILE: ${{ inputs.env-file }}
+        STRICT: ${{ inputs.strict }}
+        STRICT_FILE: ${{ inputs.strict-file }}
       run: |
         extra=()
-        if [ "${{ inputs.strict }}" = "true" ]; then extra+=(--strict); fi
-        if [ "${{ inputs.strict-file }}" = "true" ]; then extra+=(--strict-file); fi
-        node "${{ github.action_path }}/dist/cli.js" check --schema "${{ inputs.schema }}" --env "${{ inputs.env-file }}" "${extra[@]}"
+        if [ "$STRICT" = "true" ]; then extra+=(--strict); fi
+        if [ "$STRICT_FILE" = "true" ]; then extra+=(--strict-file); fi
+        schema_args=()
+        if [ -n "$SCHEMA" ]; then schema_args+=(--schema "$SCHEMA"); fi
+        node "${GITHUB_ACTION_PATH}/dist/cli.js" check "${schema_args[@]}" --env "$ENV_FILE" "${extra[@]}"
     - name: Scan secrets
       if: ${{ inputs.scan == 'true' }}
       shell: bash
-      run: node "${{ github.action_path }}/dist/cli.js" scan .
+      run: node "${GITHUB_ACTION_PATH}/dist/cli.js" scan .

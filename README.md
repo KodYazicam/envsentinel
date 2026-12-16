@@ -235,7 +235,7 @@ With `--fix`, missing keys that declare a `default` are appended to the env file
     strict-file: false
 ```
 
-The action builds this repository (no npm registry) and runs `check` (then `scan` unless you set `scan: false`).
+The action builds this repository (no npm registry) and runs `check` (then `scan` unless you set `scan: false`). `schema` is optional: when omitted, `env.schema.json` then `envsentinel.schema.json` are tried, exactly like the CLI. Every input is optional.
 
 ## CI
 

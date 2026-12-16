@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   85% functions / 85% lines.
 - CI runs with read-only repository permissions, cancels superseded runs, and
   checks the publishable tarball with `npm pack --dry-run`.
+- CI smoke-tests the composite GitHub Action against this repository's
+  `.env.example`.
 - `parseSchema` now validates field metadata (`required`, `secret`, `default`,
   `values`, `description`) and rejects defaults that do not coerce for their
   type. `values` is only accepted on enum fields, and duplicate enum values are
@@ -48,6 +50,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Secret scan metadata now recognises `export KEY=value` and reports `KEY`.
 - The release workflow skips GitHub Release creation when the release already
   exists, matching the existing npm publish fallback.
+- The GitHub Action no longer forces `env.schema.json` when the `schema` input
+  is omitted; it follows the CLI fallback (`env.schema.json`, then
+  `envsentinel.schema.json`).
 
 ### Security
 
@@ -57,6 +62,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dependency advisories.
 - Hardened generated-file escaping and removed value content from JSON
   coercion diagnostics (see Fixed).
+- GitHub Action inputs are passed to the shell through environment variables
+  instead of direct `${{ inputs.* }}` interpolation.
 
 ## [1.0.1] - 2026-11-01
 
