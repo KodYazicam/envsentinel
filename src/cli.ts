@@ -46,8 +46,9 @@ check:
 
 scan:
   Walks source-like files and reports AWS / GitHub / GitLab / OpenAI /
-  Anthropic / Stripe / Slack / Google / Telegram / npm / Hugging Face /
-  DigitalOcean / SendGrid / Shopify / Square / Linear / PEM shapes. Skips
+  OpenRouter / Anthropic / Groq / Perplexity / Stripe / Slack / Google /
+  Telegram / npm / Hugging Face / DigitalOcean / SendGrid / Shopify / Square /
+  Linear / Supabase / Pulumi / New Relic / Postman / PEM shapes. Skips
   node_modules, .git, dist, .venv, vendor, lockfiles, and .env.example.
   --json prints one JSON object with the leak list (no secret values).
   --sarif prints a SARIF 2.1.0 log instead, for GitHub code scanning.
