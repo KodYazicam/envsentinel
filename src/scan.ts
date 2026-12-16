@@ -28,7 +28,7 @@ const SECRET_VALUE = [
   { kind: "shopify-token", regex: /\bshpat_[a-fA-F0-9]{32}\b/g },
   { kind: "square-token", regex: /\bsq0atp-[0-9A-Za-z_-]{22}\b/g },
   { kind: "linear-token", regex: /\blin_api_[A-Za-z0-9]{40}\b/g },
-  { kind: "slack-app-token", regex: /\bxapp-\d-[A-Z0-9]+-\d+-[a-z0-9]{20,}\b/g },
+  { kind: "slack-app-token", regex: /\bxapp-\d-[A-Z0-9]+-\d+-[A-Za-z0-9]{20,}\b/g },
 ];
 
 const SKIP_SCAN =

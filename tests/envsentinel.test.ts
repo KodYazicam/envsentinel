@@ -259,10 +259,7 @@ describe("secret pattern fixtures", () => {
     { kind: "shopify-token", value: parts("shpat_", "a".repeat(31)) },
     { kind: "square-token", value: parts("sq0atp-", "a".repeat(21)) },
     { kind: "linear-token", value: parts("lin_api_", "a".repeat(39)) },
-    {
-      kind: "slack-app-token",
-      value: parts("xapp-", "1-", "A1234567890", "-", "1234567890123", "-", "A".repeat(24)),
-    },
+    { kind: "slack-app-token", value: parts("xapp-", "1-", "A1234567890-1234567890123-", "short") },
   ];
 
   it.each(positiveFixtures)("detects $kind", ({ kind, value }) => {
