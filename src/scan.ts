@@ -233,15 +233,31 @@ export function shouldScanFile(file: string): boolean {
 
 type IgnoreDirective = "line" | "next-line" | "file";
 
+/** Leading comment punctuation, so a marker line works in any comment syntax. */
+const COMMENT_LEADER = /^\s*(?:#+|\/\/+|\/\*+|<!--|--+|;+|%+|\*+)\s*/;
+
+/**
+ * Whether a line *starts* with a marker (after comment punctuation) and the
+ * marker is a whole word. The file-level marker uses this instead of "appears
+ * anywhere": documentation that mentions `envsentinel-ignore-file` (this
+ * repository's README does) must not exempt the whole file from scanning.
+ */
+function startsWithMarker(line: string, marker: string): boolean {
+  const text = line.replace(COMMENT_LEADER, "");
+  if (!text.startsWith(marker)) return false;
+  return !/[\w-]/.test(text.charAt(marker.length));
+}
+
 /**
  * Suppression markers, in the spirit of eslint-disable: `envsentinel-ignore`
  * skips its line, `envsentinel-ignore-next-line` the following one, and
- * `envsentinel-ignore-file` the whole file. They are exact, case-sensitive
- * words, so a near miss does not hide a leak. The scan is line-based, so the
- * marker works in any comment syntax (`#`, `//`, `--`, ...).
+ * `envsentinel-ignore-file` the whole file. The first two may trail code or
+ * sit in a comment; the file marker has to be at the start of its line. They
+ * are exact, case-sensitive words, so a near miss does not hide a leak. The
+ * scan is line-based, so the marker works in any comment syntax (`#`, `//`, `--`, ...).
  */
 function ignoreDirective(line: string): IgnoreDirective | undefined {
-  if (/\benvsentinel-ignore-file\b/.test(line)) return "file";
+  if (startsWithMarker(line, "envsentinel-ignore-file")) return "file";
   if (/\benvsentinel-ignore-next-line\b/.test(line)) return "next-line";
   // (?!-) keeps `envsentinel-ignore-next` from being read as the line marker.
   if (/\benvsentinel-ignore\b(?!-)/.test(line)) return "line";

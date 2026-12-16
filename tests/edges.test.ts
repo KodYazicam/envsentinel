@@ -260,6 +260,13 @@ describe("scan ignore directives", () => {
 
   it("skips the whole file with envsentinel-ignore-file", () => {
     expect(scanText("fixture.env", `# envsentinel-ignore-file\nA=${secret}\n`)).toEqual([]);
+    expect(scanText("fixture.env", `envsentinel-ignore-file\nA=${secret}\n`)).toEqual([]);
+    expect(scanText("fixture.env", `// envsentinel-ignore-file: generated fixture\nA=${secret}\n`)).toEqual([]);
+  });
+
+  it("does not exempt a file that only documents the marker", () => {
+    const source = `A known false positive can be suppressed with \`envsentinel-ignore-file\` anywhere.\nA=${secret}\n`;
+    expect(scanText("README.md", source).map((leak) => leak.line)).toEqual([2]);
   });
 
   it("works with any comment syntax", () => {
