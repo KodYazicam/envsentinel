@@ -68,6 +68,19 @@ function schemaLabel(root: string, path: string): string {
   return relative(root, path) || path;
 }
 
+/**
+ * The public leak shape. scanText carries a line fingerprint for baseline
+ * matching; like the CLI's --json, the MCP report must not expose it.
+ */
+function publicLeak(leak: Leak): Leak {
+  return {
+    file: leak.file,
+    line: leak.line,
+    kind: leak.kind,
+    ...(leak.key !== undefined ? { key: leak.key } : {}),
+  };
+}
+
 export function validateEnvironment(input: ValidateEnvInput = {}): ValidateEnvOutput {
   const root = resolve(input.root ?? process.cwd());
   const loaded = loadSchema(root, input.schema);
@@ -136,7 +149,7 @@ export function generateTypes(input: ProjectInput = {}): GeneratedOutput {
 export function scanSecrets(input: ScanSecretsInput = {}): ScanSecretsOutput {
   const limit = Math.max(1, Math.min(input.limit ?? DEFAULT_SCAN_LIMIT, 5_000));
   if (input.text !== undefined) {
-    const leaks = scanText("<text>", input.text);
+    const leaks = scanText("<text>", input.text).map(publicLeak);
     return {
       root: null,
       scannedFiles: 1,
@@ -162,7 +175,7 @@ export function scanSecrets(input: ScanSecretsInput = {}): ScanSecretsOutput {
       continue;
     }
     scannedFiles += 1;
-    leaks.push(...scanText(relative(root, file) || file, source));
+    leaks.push(...scanText(relative(root, file) || file, source).map(publicLeak));
   }
   return {
     root,
