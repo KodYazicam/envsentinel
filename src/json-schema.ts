@@ -73,9 +73,20 @@ function enumFrom(property: Record<string, unknown>, source: string, label: stri
     if (!Array.isArray(property.enum) || property.enum.length === 0) {
       fail(source, `${label}: "enum" must be a non-empty array`);
     }
-    return property.enum.map((value) => enumValue(value, source, label));
+    // `null` is how JSON Schema spells "absent"; an env value is a string and
+    // the field simply stays unset, so a nullable enum keeps its other members.
+    const values = property.enum
+      .filter((value) => value !== null)
+      .map((value) => enumValue(value, source, label));
+    if (values.length === 0) {
+      fail(source, `${label}: "enum" allows only null, which an env value cannot be`);
+    }
+    return values;
   }
   if (property.const !== undefined) {
+    if (property.const === null) {
+      fail(source, `${label}: "const" is null, which an env value cannot be`);
+    }
     return [enumValue(property.const, source, label)];
   }
   return undefined;
