@@ -36,6 +36,21 @@ jobs:
       - run: npm pack --dry-run
       - run: npm run typecheck
 
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node dist/cli.js --version
+      - run: node dist/cli.js check --env .env.example
+      - run: node dist/cli.js scan .
+
   action:
     runs-on: ubuntu-latest
     timeout-minutes: 15

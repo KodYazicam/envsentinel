@@ -30,6 +30,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- CI runs the built CLI on Node 20 (the published runtime floor) in addition to
+  the Node 22/24 test matrix. CONTRIBUTING documents that development needs
+  Node 22.12+ because Vitest 5 does not support Node 20.
+- README documents the `--out` alias for `-o`.
 - Added positive and negative fixtures for every secret pattern.
 - Secret fixtures in the scanner tests are now assembled at runtime.
 - Added in-memory MCP protocol tests that exercise every registered tool and
