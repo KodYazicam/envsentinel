@@ -224,7 +224,7 @@ A standard [JSON Schema](https://json-schema.org) (Draft 2020-12) is accepted an
 
 ```bash
 envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json | --github]
-envsentinel scan [dir] [--exclude path]... [--json | --sarif | --github] [--baseline file | --write-baseline file]
+envsentinel scan [dir] [--exclude path]... [--staged] [--json | --sarif | --github] [--baseline file | --write-baseline file]
 envsentinel example [--schema file] [-o | --out .env.example] [--check]
 envsentinel types [--schema file] [-o | --out env.d.ts] [--check]
 envsentinel diff [--example .env.example] [--env .env]
@@ -246,6 +246,7 @@ Default env file: `.env`.
 | `--github` | `check` prints GitHub Actions annotations (`::error` / `::warning`, `::notice` for `--fix`ed keys) with the env file and assignment line; `scan` prints one `::error` per leak with file, line, kind, and variable name. Cannot be combined with `--json` (or `--sarif` for `scan`) |
 | `--sarif` | `scan` prints a SARIF 2.1.0 log instead (for GitHub code scanning); cannot be combined with `--json` |
 | `--exclude` | `scan` skips a file or directory (resolved from the current directory); repeat the flag for more paths |
+| `--staged` | `scan` reads the content staged in git (the index) instead of the working tree, for a pre-commit hook; cannot be combined with a target |
 | `--baseline` | `scan` suppresses the findings recorded in a baseline file (same file, kind, and line fingerprint); only new findings fail the run |
 | `--write-baseline` | `scan` records the current findings into a baseline file instead of reporting them; `-` prints it to stdout |
 | `--check` | `example` / `types` verify that the output file is current instead of writing it (exit 1 when stale or missing) |
@@ -327,6 +328,16 @@ envsentinel scan . --exclude fixtures --exclude generated/
 ```
 
 The MCP `scan_secrets` tool accepts the same idea as an `exclude` array of paths relative to its root.
+
+`scan --staged` reads what is actually about to be committed: the index content of every added, copied, modified, or renamed file, not the working tree. An unstaged edit cannot hide a staged secret (or invent one), untracked files are ignored, and the skip list, `--exclude`, every output format, and baselines apply as usual. It is meant for a pre-commit hook:
+
+```bash
+# .git/hooks/pre-commit (chmod +x)
+#!/bin/sh
+exec npx @kodyazicam/envsentinel scan --staged
+```
+
+Outside a git repository - or without `git` installed - it fails with a clear error instead of pretending the scan was clean.
 
 A known false positive can be suppressed in place, in any comment syntax: `envsentinel-ignore` on the line, `envsentinel-ignore-next-line` on its own line above, or `envsentinel-ignore-file` anywhere in the file (usually the top). The markers are exact, case-sensitive words, and they stay visible in review diffs:
 
