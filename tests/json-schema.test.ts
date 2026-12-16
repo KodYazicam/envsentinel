@@ -95,6 +95,19 @@ describe("standard JSON Schema import", () => {
     expect(schema.fields.KEY.secret).toBe(true);
   });
 
+  it("supports boolean property schemas", () => {
+    const schema = parseSchema({
+      type: "object",
+      required: ["A"],
+      properties: { A: true, B: true },
+    });
+    expect(schema.fields.A).toMatchObject({ type: "string", required: true });
+    expect(schema.fields.B).toMatchObject({ type: "string", required: false });
+    expect(() => parseSchema({ type: "object", properties: { C: false } })).toThrow(
+      /boolean schema "false"/,
+    );
+  });
+
   it("imports through loadSchema from a schema file", () => {
     const dir = mkdtempSync(join(tmpdir(), "envsentinel-json-schema-"));
     writeFileSync(join(dir, "env.schema.json"), JSON.stringify(full));

@@ -27,6 +27,7 @@ export interface Issue {
 const TRUE = new Set(["1", "true", "yes", "on"]);
 const FALSE = new Set(["0", "false", "no", "off"]);
 const TYPES: EnvType[] = ["string", "number", "boolean", "url", "email", "enum", "json"];
+const FIELD_KEYS = new Set(["type", "required", "default", "values", "secret", "description"]);
 const URL_SCHEMES = new Set(["http:", "https:", "postgres:", "postgresql:", "mysql:", "mongodb:", "mongo:", "redis:", "rediss:", "amqp:", "amqps:", "sqlite:"]);
 
 function isEmail(value: string): boolean {
@@ -77,6 +78,13 @@ export function parseSchema(raw: unknown, source = "schema"): EnvSchema {
     }
     const field = value as Record<string, unknown>;
     const label = `${source}: field ${key}`;
+    for (const name of Object.keys(field)) {
+      if (!FIELD_KEYS.has(name)) {
+        throw new Error(
+          `${label}: unknown property "${name}" (allowed: ${[...FIELD_KEYS].join(", ")})`,
+        );
+      }
+    }
     if (!TYPES.includes(field.type as EnvType)) {
       throw new Error(`${label} has unknown type "${String(field.type)}"`);
     }
