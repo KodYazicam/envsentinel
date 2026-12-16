@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `.env.example`.
 - Test secrets come from a shared runtime-assembled fixture, and CI runs
   `envsentinel scan .` so the repository stays clean under its own scanner.
+- Regenerated `.env.example` from the current schema; CI now diffs the generated
+  example so it cannot drift again.
 - `parseSchema` now validates field metadata (`required`, `secret`, `default`,
   `values`, `description`) and rejects defaults that do not coerce for their
   type. `values` is only accepted on enum fields, and duplicate enum values are
@@ -55,6 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The GitHub Action no longer forces `env.schema.json` when the `schema` input
   is omitted; it follows the CLI fallback (`env.schema.json`, then
   `envsentinel.schema.json`).
+- An unreadable schema path (for example a directory) reports
+  `cannot read schema` instead of the misleading `invalid JSON`.
 
 ### Security
 
