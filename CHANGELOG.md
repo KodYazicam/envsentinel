@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   prints the baseline to stdout, and `baselineFromLeaks` / `applyBaseline` /
   `loadBaseline` / `scanTextWithFingerprints` are exported from the library.
   ([#73](https://github.com/KodYazicam/envsentinel/issues/73))
+- `check --github` prints GitHub Actions workflow commands instead of the
+  human report: one `::error` / `::warning` annotation per issue with the env
+  file and the assignment line (the last assignment for a duplicate), and a
+  `::notice` per key appended by `--fix`. It works in `--workspace` mode with
+  workspace-relative paths and is mutually exclusive with `--json`.
+  ([#75](https://github.com/KodYazicam/envsentinel/issues/75))
 
 ### Security
 
