@@ -1,0 +1,183 @@
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { defaultSchemaName, inferField, schemaFromEnv } from "../src/init.js";
+import { run } from "../src/cli.js";
+
+function temp(): string {
+  return mkdtempSync(join(tmpdir(), "envsentinel-init-"));
+}
+
+function capture(fn: () => number): { code: number; out: string[]; err: string[] } {
+  const out: string[] = [];
+  const err: string[] = [];
+  const log = console.log;
+  const error = console.error;
+  console.log = (message?: unknown) => out.push(String(message ?? ""));
+  console.error = (message?: unknown) => err.push(String(message ?? ""));
+  try {
+    return { code: fn(), out, err };
+  } finally {
+    console.log = log;
+    console.error = error;
+  }
+}
+
+describe("schemaFromEnv", () => {
+  it("infers a type for every value", () => {
+    const schema = schemaFromEnv(`
+STRING=hello
+PORT=3000
+RATIO=0.5
+NEG=-2
+DEBUG=true
+SWITCH=off
+DATABASE_URL=postgres://user:pass@localhost:5432/app
+SITE=https://example.com
+EMAIL=dev@example.com
+CONFIG={"a":1}
+LIST=[1,2]
+EMPTY=
+HEX=0x10
+`);
+    expect(schema.fields.STRING).toMatchObject({ type: "string", required: true });
+    expect(schema.fields.PORT).toMatchObject({ type: "number", required: true });
+    expect(schema.fields.RATIO.type).toBe("number");
+    expect(schema.fields.NEG.type).toBe("number");
+    expect(schema.fields.DEBUG.type).toBe("boolean");
+    expect(schema.fields.SWITCH.type).toBe("boolean");
+    expect(schema.fields.DATABASE_URL.type).toBe("url");
+    expect(schema.fields.SITE.type).toBe("url");
+    expect(schema.fields.EMAIL.type).toBe("email");
+    expect(schema.fields.CONFIG.type).toBe("json");
+    expect(schema.fields.LIST.type).toBe("json");
+    expect(schema.fields.EMPTY).toMatchObject({ type: "string", required: false });
+    expect(schema.fields.HEX.type).toBe("string");
+  });
+
+  it("marks secret-looking string keys and never copies a value", () => {
+    const schema = schemaFromEnv(
+      "API_TOKEN=super-secret-value\nDATABASE_URL=postgres://u:p@h/db\nPUBLIC_NAME=ok\nEMPTY_SECRET=\n",
+    );
+    expect(schema.fields.API_TOKEN.secret).toBe(true);
+    expect(schema.fields.DATABASE_URL.secret).toBeUndefined();
+    expect(schema.fields.PUBLIC_NAME.secret).toBeUndefined();
+    expect(schema.fields.EMPTY_SECRET).toMatchObject({ secret: true, required: false });
+    const text = JSON.stringify(schema);
+    expect(text).not.toContain("super-secret-value");
+    expect(text).not.toContain("postgres://u:p@h/db");
+    expect(text).not.toContain("ok");
+  });
+
+  it("uses the comment block directly above a key as its description", () => {
+    const schema = schemaFromEnv("# HTTP port\n# for the api\nPORT=3000\n\n# detached\n\nA=1\n");
+    expect(schema.fields.PORT.description).toBe("HTTP port for the api");
+    expect(schema.fields.A.description).toBeUndefined();
+  });
+
+  it("keeps the last assignment for a duplicate key", () => {
+    const schema = schemaFromEnv("A=1\nA=hello\n");
+    expect(schema.fields.A.type).toBe("string");
+  });
+
+  it("parses multi-line quoted values", () => {
+    const begin = ["-----BEGIN", "RSA PRIVATE KEY-----"].join(" ");
+    const pem = `${begin}\nMIIEpAIBAAKCAQEA\n-----END RSA PRIVATE KEY-----`;
+    const schema = schemaFromEnv(`PRIVATE_KEY="${pem}"\nAFTER=1\n`);
+    expect(schema.fields.PRIVATE_KEY).toMatchObject({ type: "string", secret: true });
+    expect(schema.fields.AFTER.type).toBe("number");
+  });
+
+  it("emits an empty fields map for an empty file and keeps a given name", () => {
+    expect(schemaFromEnv("", "demo")).toEqual({ name: "demo", fields: {} });
+  });
+
+  it("treats 1 and 0 as numbers, not booleans", () => {
+    expect(inferField("FLAG", "1").type).toBe("number");
+    expect(inferField("FLAG", "0").type).toBe("number");
+  });
+});
+
+describe("defaultSchemaName", () => {
+  it("reads package.json and tolerates it being absent or broken", () => {
+    const dir = temp();
+    expect(defaultSchemaName(dir)).toBeUndefined();
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "demo-api" }));
+    expect(defaultSchemaName(dir)).toBe("demo-api");
+    writeFileSync(join(dir, "package.json"), "{broken");
+    expect(defaultSchemaName(dir)).toBeUndefined();
+  });
+});
+
+describe("cli init", () => {
+  it("writes env.schema.json and the result passes check", () => {
+    const dir = temp();
+    writeFileSync(
+      join(dir, ".env"),
+      "# HTTP port\nPORT=3000\nDEBUG=true\nDATABASE_URL=postgres://user:pass@localhost:5432/app\nTOKEN=abc\n",
+    );
+
+    const result = capture(() => run(["init"], dir));
+    expect(result.code).toBe(0);
+    expect(result.out.join("\n")).toContain("wrote env.schema.json");
+
+    const schema = JSON.parse(readFileSync(join(dir, "env.schema.json"), "utf8"));
+    expect(schema.fields.PORT).toMatchObject({ type: "number", description: "HTTP port" });
+    expect(schema.fields.TOKEN.secret).toBe(true);
+    expect(JSON.stringify(schema)).not.toContain("postgres://user:pass");
+
+    const check = capture(() => run(["check", "--strict-file"], dir));
+    expect(check.code).toBe(0);
+    expect(check.out.join("\n")).toContain("ok  4 variables");
+  });
+
+  it("refuses to overwrite without --force", () => {
+    const dir = temp();
+    writeFileSync(join(dir, ".env"), "A=1\n");
+    writeFileSync(join(dir, "env.schema.json"), "old");
+
+    const refused = capture(() => run(["init"], dir));
+    expect(refused.code).toBe(1);
+    expect(refused.err.join("\n")).toContain("env.schema.json already exists (use --force to overwrite)");
+    expect(readFileSync(join(dir, "env.schema.json"), "utf8")).toBe("old");
+
+    expect(capture(() => run(["init", "--force"], dir)).code).toBe(0);
+    expect(JSON.parse(readFileSync(join(dir, "env.schema.json"), "utf8")).fields.A.type).toBe("number");
+  });
+
+  it("supports --env, -o, and stdout", () => {
+    const dir = temp();
+    writeFileSync(join(dir, "custom.env"), "A=1\n");
+
+    expect(capture(() => run(["init", "--env", "custom.env", "-o", "custom.schema.json"], dir)).code).toBe(0);
+    expect(existsSync(join(dir, "custom.schema.json"))).toBe(true);
+
+    const printed = capture(() => run(["init", "--env=custom.env", "-o=-"], dir));
+    expect(printed.code).toBe(0);
+    expect(JSON.parse(printed.out.join("\n")).fields.A.type).toBe("number");
+  });
+
+  it("uses the package name as the schema name", () => {
+    const dir = temp();
+    writeFileSync(join(dir, ".env"), "A=1\n");
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "demo-api" }));
+    expect(capture(() => run(["init"], dir)).code).toBe(0);
+    expect(JSON.parse(readFileSync(join(dir, "env.schema.json"), "utf8")).name).toBe("demo-api");
+  });
+
+  it("reports a missing env file", () => {
+    const dir = temp();
+    const result = capture(() => run(["init"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("missing .env");
+  });
+
+  it("prefixes write errors with the output path", () => {
+    const dir = temp();
+    writeFileSync(join(dir, ".env"), "A=1\n");
+    const result = capture(() => run(["init", "-o", "missing/dir/env.schema.json"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("missing/dir/env.schema.json: cannot write file");
+  });
+});
