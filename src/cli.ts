@@ -600,6 +600,11 @@ export function run(argv: string[], cwd = process.cwd()): number {
         );
       }
       if (cmd === "example" || cmd === "types") {
+        // One package generates one file; concatenating them on stdout would
+        // silently produce a file that is valid for no package.
+        if ((flag("-o") ?? flag("--out")) === "-") {
+          throw new Error(`--workspace cannot be combined with -o - (${cmd} writes one file per package)`);
+        }
         return runWorkspaceCommand(cwd, argvFromParsed(cmd, parsed, "--workspace"));
       }
       throw new Error(`--workspace is not supported for ${cmd}`);

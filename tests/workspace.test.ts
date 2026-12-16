@@ -204,4 +204,16 @@ describe("cli --workspace", () => {
     expect(result.code).toBe(1);
     expect(result.err.join("\n")).toContain("--workspace is not supported for scan");
   });
+
+  it("rejects printing generated files to stdout in workspace mode", () => {
+    const root = monorepo();
+    for (const cmd of ["example", "types"]) {
+      for (const flag of ["-o", "--out"]) {
+        const result = capture(() => run([cmd, "--workspace", flag, "-"], root));
+        expect(result.code).toBe(1);
+        expect(result.err.join("\n")).toContain(`--workspace cannot be combined with -o -`);
+        expect(result.out).toEqual([]);
+      }
+    }
+  });
 });
