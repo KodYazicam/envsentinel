@@ -100,6 +100,15 @@ describe("check --fix", () => {
     expect(capture(() => run(["check", "--fix"], dir)).code).toBe(1);
     expect(existsSync(join(dir, ".env"))).toBe(false);
   });
+
+  it("prefixes write errors with the env file name", () => {
+    const dir = project({ fields: { A: { type: "string", default: "1" } } });
+
+    const result = capture(() => run(["check", "--fix", "--env", "missing/.env"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("missing/.env: cannot write env file");
+    expect(result.err.join("\n")).not.toMatch(/^ENOENT/m);
+  });
 });
 
 describe("cli argument parsing", () => {
@@ -137,6 +146,31 @@ describe("cli argument parsing", () => {
     const result = capture(() => run(["check", "--help"]));
     expect(result.code).toBe(0);
     expect(result.out.join("\n")).toContain("Usage:");
+  });
+
+  it("accepts the --flag=value form for value flags", () => {
+    const dir = mkdtempSync(join(tmpdir(), "envsentinel-cli-equals-"));
+    writeFileSync(
+      join(dir, "custom.schema.json"),
+      JSON.stringify({ fields: { A: { type: "string", required: false } } }),
+    );
+
+    expect(capture(() => run(["check", "--schema=custom.schema.json", "--env=.env"], dir)).code).toBe(0);
+
+    const generated = capture(() => run(["example", "--schema=custom.schema.json", "--out=custom.example"], dir));
+    expect(generated.code).toBe(0);
+    expect(readFileSync(join(dir, "custom.example"), "utf8")).toContain("A=");
+
+    const shortForm = capture(() => run(["types", "--schema=custom.schema.json", "-o=custom.d.ts"], dir));
+    expect(shortForm.code).toBe(0);
+    expect(readFileSync(join(dir, "custom.d.ts"), "utf8")).toContain("export interface Env");
+  });
+
+  it("rejects an empty --flag= value", () => {
+    const dir = project({ fields: {} });
+    const result = capture(() => run(["check", "--schema="], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("missing value for --schema");
   });
 });
 
@@ -219,6 +253,24 @@ describe("cli command surface", () => {
     const result = capture(() => run(["check"], dir));
     expect(result.code).toBe(0);
     expect(result.out.join("\n")).toContain("ok  1 variables");
+  });
+
+  it("prefixes diff read errors with the file name", () => {
+    const dir = project({ fields: {} });
+    writeFileSync(join(dir, ".env.example"), "A=1\n");
+    mkdirSync(join(dir, ".env"));
+    const result = capture(() => run(["diff"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain(".env: cannot read");
+    expect(result.err.join("\n")).not.toMatch(/^EISDIR/m);
+  });
+
+  it("prefixes output write errors with the output path", () => {
+    const dir = project({ fields: {} });
+    const result = capture(() => run(["example", "-o", "missing/dir/.env.example"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("missing/dir/.env.example: cannot write file");
+    expect(result.err.join("\n")).not.toMatch(/^ENOENT/m);
   });
 
   it("fills missing schema keys from process.env", () => {
