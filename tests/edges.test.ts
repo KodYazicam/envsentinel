@@ -221,9 +221,13 @@ describe("scan helpers", () => {
     expect(shouldSkipDir("src")).toBe(false);
   });
 
-  it("ignores comment-only lines", () => {
+  it("reports secrets in comment lines", () => {
     const secret = ["sk-", "abcdefghijklmnopqrstuvwxyz123456"].join("");
-    expect(scanText(".env", `# TOKEN=${secret}\n`)).toEqual([]);
+    const leaks = scanText(".env", `# TOKEN=${secret}\n`);
+    expect(leaks).toHaveLength(1);
+    expect(leaks[0]).toMatchObject({ file: ".env", line: 1, kind: "openai-key", key: "TOKEN" });
+    // A comment without a secret stays quiet.
+    expect(scanText(".env", "# just a note about the port\n")).toEqual([]);
   });
 
   it("keeps the assignment key for export lines", () => {
