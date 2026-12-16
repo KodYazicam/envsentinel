@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `#` is stripped before the assignment key is inferred, and the
   `envsentinel-ignore` markers keep working inside comments.
   ([#69](https://github.com/KodYazicam/envsentinel/issues/69))
+- `init` no longer copies a comment block that contains a secret-shaped token
+  or an assignment into the schema `description`, so a commented-out
+  credential cannot end up in the committed `env.schema.json`.
+  ([#71](https://github.com/KodYazicam/envsentinel/issues/71))
 
 ## [1.2.0] - 2026-12-16
 

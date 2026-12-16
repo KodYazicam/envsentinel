@@ -114,7 +114,7 @@ envsentinel init --env .env.local -o env.schema.json
 envsentinel init -o -                             # print to stdout
 ```
 
-Types come from the values (`number`, `boolean`, `url`, `email`, `json`, otherwise `string`), keys that look secret get `"secret": true`, and comment lines directly above a key become its `description`. Values are **never** copied into the schema: an existing `.env` can hold production secrets while the schema is meant to be committed. An existing schema is only replaced with `--force`.
+Types come from the values (`number`, `boolean`, `url`, `email`, `json`, otherwise `string`), keys that look secret get `"secret": true`, and comment lines directly above a key become its `description` (a comment block that contains a secret-shaped token or an assignment is dropped, so a commented-out credential cannot land in the committed schema). Values are **never** copied into the schema: an existing `.env` can hold production secrets while the schema is meant to be committed. An existing schema is only replaced with `--force`.
 
 ## MCP server for AI agents
 
