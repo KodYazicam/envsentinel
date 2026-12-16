@@ -18,10 +18,15 @@ const UNESCAPE: Record<string, string> = {
 function unquote(value: string): string | undefined {
   const quote = value[0];
   if (quote !== '"' && quote !== "'") return undefined;
+  if (quote === "'") {
+    // Single-quoted values are literal in .env files: no escape processing.
+    const end = value.indexOf("'", 1);
+    return end < 0 ? undefined : value.slice(1, end);
+  }
   let out = "";
   for (let i = 1; i < value.length; i += 1) {
     const char = value[i];
-    if (char === quote) return out;
+    if (char === '"') return out;
     if (char === "\\") {
       const next = value[i + 1];
       if (next === undefined) {
@@ -49,10 +54,14 @@ export function parseEnv(source: string): EnvMap {
     if (eq <= 0) continue;
     const key = cleaned.slice(0, eq).trim();
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) continue;
-    let value = cleaned.slice(eq + 1).trim();
+    const rawValue = cleaned.slice(eq + 1);
+    let value = rawValue.trim();
     if (value[0] === '"' || value[0] === "'") {
       const parsed = unquote(value);
       if (parsed !== undefined) value = parsed;
+    } else if (rawValue.length > 0 && isWhitespace(rawValue[0]) && value.startsWith("#")) {
+      // `KEY= # comment` is an empty value, while `KEY=#value` keeps the hash.
+      value = "";
     } else {
       let comment = -1;
       for (let i = 1; i < value.length; i += 1) {

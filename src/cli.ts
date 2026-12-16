@@ -72,7 +72,7 @@ Example client configuration:
     "mcpServers": {
       "envsentinel": {
         "command": "npx",
-        "args": ["-y", "envsentinel", "mcp"]
+        "args": ["-y", "@kodyazicam/envsentinel", "mcp"]
       }
     }
   }
@@ -110,7 +110,11 @@ export function run(argv: string[], cwd = process.cwd()): number {
       const idx = argv.indexOf(name);
       if (idx < 0) return fallback;
       const value = argv[idx + 1];
-      if (value === undefined) throw new Error(`missing value for ${name}`);
+      // A following flag means the value was forgotten. Keep a lone "-" as a
+      // literal value so it can still be passed as a path.
+      if (value === undefined || (value.startsWith("-") && value !== "-")) {
+        throw new Error(`missing value for ${name}`);
+      }
       return value;
     };
     const has = (name: string): boolean => argv.includes(name);
@@ -185,7 +189,12 @@ export function run(argv: string[], cwd = process.cwd()): number {
     if (cmd === "scan") {
       const positional = argv.slice(1).find((arg) => !arg.startsWith("-"));
       const target = resolve(cwd, positional ?? ".");
+      if (!existsSync(target)) {
+        console.error(`scan target not found: ${positional ?? "."}`);
+        return 1;
+      }
       const files = statSync(target).isDirectory() ? walkScanFiles(target) : [target];
+      const json = has("--json");
       let count = 0;
       const leaks: Array<{ file: string; line: number; kind: string; key?: string }> = [];
       for (const file of files) {
@@ -197,12 +206,15 @@ export function run(argv: string[], cwd = process.cwd()): number {
         }
         const found = scanText(relative(cwd, file) || file, source);
         leaks.push(...found);
+        count += found.length;
+        // --json promises one machine-readable object instead of the human
+        // report; keep stderr quiet so a wrapper can parse stdout safely.
+        if (json) continue;
         for (const leak of found) {
-          count += 1;
           console.error(`secret  ${leak.file}:${leak.line}  ${leak.kind}${leak.key ? `  (${leak.key})` : ""}`);
         }
       }
-      if (has("--json")) {
+      if (json) {
         console.log(
           JSON.stringify({ ok: count === 0, filesScanned: files.length, leaks }, null, 2),
         );

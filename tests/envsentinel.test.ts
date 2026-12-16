@@ -82,6 +82,15 @@ describe("validateEnv", () => {
     expect(result.ok).toBe(true);
   });
 
+  it("accepts path-based sqlite urls but still requires a host for network urls", () => {
+    const urlSchema: EnvSchema = { fields: { DB: { type: "url", required: true } } };
+    expect(validateEnv({ DB: "sqlite:./app.db" }, urlSchema).ok).toBe(true);
+    expect(validateEnv({ DB: "sqlite::memory:" }, urlSchema).ok).toBe(true);
+    expect(validateEnv({ DB: "sqlite:///var/lib/app.db" }, urlSchema).ok).toBe(true);
+    expect(validateEnv({ DB: "sqlite:" }, urlSchema).ok).toBe(false);
+    expect(validateEnv({ DB: "https:" }, urlSchema).ok).toBe(false);
+  });
+
   it("fails on bad enum and missing url", () => {
     const result = validateEnv({ PORT: "x", NODE_ENV: "staging" }, schema);
     expect(result.ok).toBe(false);
