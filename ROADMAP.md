@@ -12,7 +12,7 @@ Small, shippable steps. Upvote or comment on an issue if you want something move
 ## Next
 
 - [ ] Publish and document the GitHub Action
-- [ ] JSON Schema Draft 2020-12 import
+- [x] JSON Schema Draft 2020-12 import
 - [ ] Monorepo config (`envsentinel.workspace.json`)
 - [ ] Better placeholders for provider-specific URLs
 
