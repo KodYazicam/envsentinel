@@ -35,6 +35,36 @@ function hasGit(): boolean {
 }
 
 /**
+ * Working-tree files that differ from `ref` (`ACMR`: added, copied, modified,
+ * renamed - deleted paths have nothing left to scan), for `scan --since`.
+ * Committed, staged, and unstaged changes are all included; untracked files
+ * are not, exactly like `git diff`. Throws a readable error when git is
+ * missing, the directory is not a repository, or the ref is unknown.
+ */
+export function changedScanFiles(cwd: string, ref: string): string[] {
+  const base = resolve(cwd);
+  if (!hasGit()) throw new Error("git is required for --since");
+  let root: string;
+  try {
+    root = git(base, ["rev-parse", "--show-toplevel"]).trim();
+  } catch {
+    throw new Error(`not a git repository: ${base}`);
+  }
+  // The ref reaches git as an argument of its own; a value that starts with
+  // "-" would be read as an option (e.g. --cached) instead of a revision.
+  if (ref.startsWith("-") || ref === "") throw new Error(`unknown git ref: ${ref}`);
+  try {
+    git(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+  } catch {
+    throw new Error(`unknown git ref: ${ref}`);
+  }
+  return git(root, ["diff", "--name-only", "--diff-filter=ACMR", "-z", ref])
+    .split("\0")
+    .filter(Boolean)
+    .map((path) => join(root, path));
+}
+
+/**
  * Every file staged for the next commit (`ACMR`: added, copied, modified,
  * renamed - deleted paths have nothing left to scan), with its index content.
  * Throws a readable error when git is missing or the directory is not a repo.
