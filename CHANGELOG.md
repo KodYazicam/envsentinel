@@ -5,7 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.4.0] - 2026-12-16
+
+Two new scan surfaces and three fixes: `scan` can emit GitHub Actions
+annotations and skip extra paths, a generated `.env.example` now validates
+against its own schema, the MCP scan result matches the `--json` shape, and
+`init` can no longer commit URL credentials through a schema description.
 
 ### Added
 
@@ -13,11 +18,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   resolved from the current directory; an explicitly named target that is
   excluded is reported instead of silently passing. The MCP `scan_secrets`
   tool accepts an `exclude` array relative to its root.
+  ([#86](https://github.com/KodYazicam/envsentinel/pull/86), closes
+  [#85](https://github.com/KodYazicam/envsentinel/issues/85))
 - `scan --github` prints GitHub Actions annotations instead of the human
   report: one `::error` per leak with the escaped file path, line, kind, and
   variable name - never a value. It cannot be combined with `--json` or
   `--sarif`, `--write-baseline` refuses it, and a `--baseline` still limits
   the annotations to new findings.
+  ([#84](https://github.com/KodYazicam/envsentinel/pull/84), closes
+  [#83](https://github.com/KodYazicam/envsentinel/issues/83))
 
 ### Fixed
 
@@ -26,15 +35,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of an empty value (which `check` reports as missing), an empty `default`
   counts as no default when generating, and an enum prefers its first
   non-empty value.
+  ([#78](https://github.com/KodYazicam/envsentinel/pull/78), closes
+  [#77](https://github.com/KodYazicam/envsentinel/issues/77))
 - The MCP `scan_secrets` tool no longer returns the internal line
   fingerprint: its leaks now have the same shape as `scan --json` (`file`,
   `line`, `kind`, optional `key`).
+  ([#80](https://github.com/KodYazicam/envsentinel/pull/80), closes
+  [#79](https://github.com/KodYazicam/envsentinel/issues/79))
 
 ### Security
 
 - `init` drops a comment block that contains a URL with embedded credentials
   (`scheme://user:password@host`) instead of copying it into the schema
   `description`, where it would be committed.
+  ([#82](https://github.com/KodYazicam/envsentinel/pull/82), closes
+  [#81](https://github.com/KodYazicam/envsentinel/issues/81))
+
+### Pull requests
+
+- [#78 - fix: generate a valid example for required string fields](https://github.com/KodYazicam/envsentinel/pull/78)
+- [#80 - fix: strip line fingerprints from MCP scan results](https://github.com/KodYazicam/envsentinel/pull/80)
+- [#82 - fix: keep URL credentials out of inferred schema descriptions](https://github.com/KodYazicam/envsentinel/pull/82)
+- [#84 - feat: GitHub Actions annotations for scan](https://github.com/KodYazicam/envsentinel/pull/84)
+- [#86 - feat: repeatable --exclude paths for scan (CLI and MCP)](https://github.com/KodYazicam/envsentinel/pull/86)
+
+**Full changelog:** [v1.3.0...v1.4.0](https://github.com/KodYazicam/envsentinel/compare/v1.3.0...v1.4.0)
 
 ## [1.3.0] - 2026-12-16
 
