@@ -1,8 +1,23 @@
+import { createHash } from "node:crypto";
+
 export interface Leak {
   file: string;
   line: number;
   kind: string;
   key?: string;
+}
+
+export interface FingerprintedLeak extends Leak {
+  /**
+   * SHA-256 of the matching line (trimmed). Baselines match on it, so a moved
+   * line still matches while a changed value is reported again. It is a hash:
+   * the secret itself never leaves the scanner.
+   */
+  fingerprint: string;
+}
+
+function lineFingerprint(line: string): string {
+  return createHash("sha256").update(line.trim()).digest("hex");
 }
 
 const SECRET_VALUE = [
@@ -166,12 +181,17 @@ export function shouldSkipDir(name: string): boolean {
 }
 
 export function scanText(file: string, source: string): Leak[] {
+  return scanTextWithFingerprints(file, source);
+}
+
+/** `scanText` plus the line fingerprint used to match baselines. */
+export function scanTextWithFingerprints(file: string, source: string): FingerprintedLeak[] {
   if (!shouldScanFile(file)) return [];
   const lines = source.split(/\r?\n/);
   // A file-level marker anywhere wins; the usual place is the top of a fixture
   // that exists only to hold fake credentials.
   if (lines.some((line) => ignoreDirective(line) === "file")) return [];
-  const leaks: Leak[] = [];
+  const leaks: FingerprintedLeak[] = [];
   let ignoreNext = false;
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
@@ -189,7 +209,7 @@ export function scanText(file: string, source: string): Leak[] {
     for (const { kind, regex } of SECRET_VALUE) {
       regex.lastIndex = 0;
       if (regex.test(line)) {
-        leaks.push({ file, line: i + 1, kind, key });
+        leaks.push({ file, line: i + 1, kind, key, fingerprint: lineFingerprint(line) });
       }
     }
   }
