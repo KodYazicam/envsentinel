@@ -5,6 +5,59 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.0] - 2026-12-16
+
+An MCP and scanner release with two parser/CLI fixes. The MCP server gains
+`init_schema`, so an agent can bootstrap a schema before validating; the
+recursive scan reads more credential-bearing formats and skips more generated
+caches; the file-level ignore marker no longer exempts a file that merely
+mentions it; unknown escapes in double-quoted values keep their backslash;
+and `-o -` is refused in workspace mode, where it cannot produce a valid
+document.
+
+Related: [#116 - fix(parse): keep the backslash of an unknown escape in double-quoted values](https://github.com/KodYazicam/envsentinel/pull/116), [#117 - fix(scan): do not exempt a file that only mentions the ignore marker](https://github.com/KodYazicam/envsentinel/pull/117), [#118 - feat(scan): cover more text formats and skip more tool caches](https://github.com/KodYazicam/envsentinel/pull/118), [#119 - fix(cli): refuse -o - with --workspace for example and types](https://github.com/KodYazicam/envsentinel/pull/119), [#120 - feat(mcp): add the init_schema tool](https://github.com/KodYazicam/envsentinel/pull/120).
+
+### Added
+
+- `init_schema`, a read-only MCP tool (`root`, `env`, `name`) that infers an
+  envsentinel schema from an existing `.env` file and returns the JSON
+  content without writing it. `init` was the only CLI command without an MCP
+  counterpart, so an agent could not bootstrap a schema before validating.
+  ([#120](https://github.com/KodYazicam/envsentinel/pull/120), closes
+  [#115](https://github.com/KodYazicam/envsentinel/issues/115))
+- The recursive scan reads more text formats that routinely embed
+  credentials - notebooks (`.ipynb`), JSON lines (`.jsonl`/`.ndjson`),
+  Terraform state (`.tfstate`), property lists (`.plist`), GraphQL
+  (`.graphql`), Nix (`.nix`), C/C++ headers, `.csproj`, and extension-style
+  `.secret`/`.credentials` files - plus more extensionless credential files
+  (`go.mod`, `Gemfile`, `.vault-token`, `.terraformrc`, `.babelrc`, ...). It
+  also skips VCS metadata and package-manager caches (`.hg`, `.svn`, `.yarn`,
+  `.pnpm-store`, `.gradle`, `.pytest_cache`, ...).
+  ([#118](https://github.com/KodYazicam/envsentinel/pull/118), closes
+  [#113](https://github.com/KodYazicam/envsentinel/issues/113))
+
+### Fixed
+
+- A double-quoted value keeps the backslash of an unknown escape
+  (`"C:\Users\me"`, `"\d+"`) instead of dropping it; the known escapes
+  (`\n`, `\r`, `\t`, `\"`, `\'`, `\\`) still decode.
+  ([#116](https://github.com/KodYazicam/envsentinel/pull/116), closes
+  [#111](https://github.com/KodYazicam/envsentinel/issues/111))
+- The file-level ignore marker is recognized only at the start of a line
+  (after optional comment punctuation), not anywhere in the file. A file that
+  merely documents the marker - this repository's README, for example - is
+  scanned again, while the line and next-line markers keep their anywhere
+  semantics.
+  ([#117](https://github.com/KodYazicam/envsentinel/pull/117), closes
+  [#112](https://github.com/KodYazicam/envsentinel/issues/112))
+- `example --workspace -o -` and `types --workspace -o -` fail with a clear
+  error instead of printing several generated documents with `# package`
+  headers to stdout, which produced a file valid for no package.
+  ([#119](https://github.com/KodYazicam/envsentinel/pull/119), closes
+  [#114](https://github.com/KodYazicam/envsentinel/issues/114))
+
+**Full changelog:** [v1.6.0...v1.7.0](https://github.com/KodYazicam/envsentinel/compare/v1.6.0...v1.7.0)
+
 ## [1.6.0] - 2026-12-16
 
 Five features and a parser fix: scanning can read stdin, limit itself to the
