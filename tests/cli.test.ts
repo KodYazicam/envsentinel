@@ -221,6 +221,43 @@ describe("cli argument parsing", () => {
   });
 });
 
+describe("duplicate assignments", () => {
+  it("warns but keeps the last value", () => {
+    const dir = project({ fields: { A: { type: "number" } } });
+    writeFileSync(join(dir, ".env"), "A=1\nA=2\n");
+    const result = capture(() => run(["check", "--strict-file"], dir));
+    expect(result.code).toBe(0);
+    expect(result.err.join("\n")).toContain("A: duplicate assignment (2 occurrences; the last one wins)");
+    expect(result.out.join("\n")).toContain("ok  1 variables");
+  });
+
+  it("validates the last value, not the first", () => {
+    const dir = project({ fields: { A: { type: "number" } } });
+    writeFileSync(join(dir, ".env"), "A=1\nA=nope\n");
+    const result = capture(() => run(["check", "--strict-file"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("A: not a number");
+  });
+
+  it("escalates duplicates under --strict and includes them in --json", () => {
+    const dir = project({ fields: { A: { type: "number" } } });
+    writeFileSync(join(dir, ".env"), "A=1\nA=2\n");
+    expect(capture(() => run(["check", "--strict", "--strict-file"], dir)).code).toBe(1);
+
+    const json = capture(() => run(["check", "--json", "--strict-file"], dir));
+    const report = JSON.parse(json.out.join("\n"));
+    expect(report.ok).toBe(true);
+    expect(report.issues.some((issue: { key: string; severity: string }) =>
+      issue.key === "A" && issue.severity === "warning")).toBe(true);
+  });
+
+  it("reports three occurrences", () => {
+    const dir = project({ fields: { A: { type: "string", required: false } } });
+    writeFileSync(join(dir, ".env"), "A=1\nA=2\nA=3\n");
+    expect(capture(() => run(["check"], dir)).err.join("\n")).toContain("3 occurrences");
+  });
+});
+
 describe("cli command surface", () => {
   it("prints the version", () => {
     const result = capture(() => run(["--version"]));

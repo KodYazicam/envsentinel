@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
-import { parseEnv, stringifyEnv } from "../src/parse.js";
+import { parseEnv, parseEnvEntries, duplicateKeys, stringifyEnv } from "../src/parse.js";
 import { walkScanFiles } from "../src/project.js";
 import { validateEnv, typesFromSchema, exampleFromSchema, parseSchema, type EnvSchema } from "../src/schema.js";
 import { scanText, diffExample } from "../src/scan.js";
@@ -89,6 +89,13 @@ BAD
 
   it("accepts any whitespace after export", () => {
     expect(parseEnv("export\tA=1\nexport  B=2\nexport C=3\n")).toEqual({ A: "1", B: "2", C: "3" });
+  });
+
+  it("reports duplicate keys while keeping the last value", () => {
+    const source = "A=1\nB=2\nA=3\nC=4\nA=5\n";
+    expect(parseEnv(source)).toEqual({ A: "5", B: "2", C: "4" });
+    expect(duplicateKeys(parseEnvEntries(source))).toEqual([{ key: "A", count: 3 }]);
+    expect(duplicateKeys(parseEnvEntries("A=1\nB=2\n"))).toEqual([]);
   });
 });
 
