@@ -167,12 +167,31 @@ describe("standard JSON Schema import", () => {
     expect(schema.fields.ARR.type).toBe("json");
   });
 
-  it("ignores validation keywords that envsentinel cannot enforce", () => {
+  it("imports pattern for strings and ignores assertions envsentinel cannot enforce", () => {
     const schema = parseSchema({
       type: "object",
       properties: { A: { type: "string", pattern: "^x+$", minLength: 2, maxLength: 8 } },
     });
-    expect(schema.fields.A.type).toBe("string");
+    expect(schema.fields.A).toMatchObject({ type: "string", pattern: "^x+$" });
+    expect(validateEnv({ A: "xx" }, schema).ok).toBe(true);
+    expect(validateEnv({ A: "y" }, schema).ok).toBe(false);
+  });
+
+  it("does not apply pattern to non-string properties", () => {
+    // JSON Schema defines pattern for strings only; the number field keeps
+    // its previous behavior.
+    const schema = parseSchema({
+      type: "object",
+      properties: { PORT: { type: "integer", pattern: "^\\d{4}$" } },
+    });
+    expect(schema.fields.PORT.pattern).toBeUndefined();
+    expect(validateEnv({ PORT: "30" }, schema).ok).toBe(true);
+  });
+
+  it("rejects a non-string pattern", () => {
+    expect(() =>
+      parseSchema({ type: "object", properties: { A: { type: "string", pattern: 5 } } }),
+    ).toThrow(/"pattern" must be a string/);
   });
 
   const invalid: Array<[string, unknown, RegExp]> = [
