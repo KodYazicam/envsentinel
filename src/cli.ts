@@ -25,7 +25,7 @@ Usage:
   envsentinel scan [dir] [--exclude path]... [--staged] [--json | --sarif | --github] [--baseline file | --write-baseline file]
   envsentinel example [--schema file] [-o .env.example] [--check] [--workspace]
   envsentinel types [--schema file] [-o env.d.ts] [--check] [--workspace]
-  envsentinel diff [--example .env.example] [--env .env] [--workspace]
+  envsentinel diff [--example .env.example] [--env .env] [--json] [--workspace]
   envsentinel init [--env .env] [-o env.schema.json] [--force]
   envsentinel mcp
 
@@ -71,6 +71,12 @@ example / types:
   Generate .env.example / env.d.ts from the schema. -o - prints to stdout.
   --check reports whether the output file is current instead of writing it
   (exit 1 when it is stale or missing).
+
+diff:
+  Compares .env with .env.example: a key missing from .env fails the run,
+  extra keys are only reported. --json prints one object instead
+  ({"ok","example","env","missing","extra"}); --workspace --json prints
+  {"ok","packages"} for every package.
 
 workspace:
   --workspace runs check, example, types, or diff in every package listed
@@ -364,6 +370,59 @@ function runWorkspaceCommand(cwd: string, argv: string[]): number {
   return failed ? 1 : 0;
 }
 
+interface DiffReport {
+  ok: boolean;
+  example: string;
+  env: string;
+  missing: string[];
+  extra: string[];
+}
+
+function diffProject(cwd: string, exampleName: string, envName: string): DiffReport {
+  const examplePath = resolve(cwd, exampleName);
+  if (!existsSync(examplePath)) throw new Error(`missing ${exampleName}`);
+  const example = parseEnv(readTextFile(examplePath, exampleName));
+  const envPath = resolve(cwd, envName);
+  const env = existsSync(envPath) ? parseEnv(readTextFile(envPath, envName)) : {};
+  const { missing, extra } = diffExample(Object.keys(example), Object.keys(env));
+  return { ok: missing.length === 0, example: exampleName, env: envName, missing, extra };
+}
+
+function printDiff(report: DiffReport): number {
+  for (const key of report.missing) console.error(`missing  ${key}`);
+  for (const key of report.extra) console.error(`extra    ${key}`);
+  if (report.missing.length === 0 && report.extra.length === 0) {
+    console.log("ok  env matches example");
+  }
+  return report.ok ? 0 : 1;
+}
+
+function runWorkspaceDiff(cwd: string, exampleName: string, envName: string, json: boolean): number {
+  const workspace = loadWorkspace(cwd);
+  const packages: Array<Record<string, unknown>> = [];
+  let failed = false;
+  for (const pkg of workspace.packages) {
+    const label = relative(cwd, pkg) || ".";
+    try {
+      const report = diffProject(pkg, exampleName, envName);
+      if (!report.ok) failed = true;
+      if (json) {
+        packages.push({ package: label, ...report });
+      } else {
+        console.log(`# ${label}`);
+        printDiff(report);
+      }
+    } catch (error) {
+      failed = true;
+      const message = (error as Error).message;
+      if (json) packages.push({ package: label, ok: false, error: message });
+      else console.error(`error  ${label}: ${message}`);
+    }
+  }
+  if (json) console.log(JSON.stringify({ ok: !failed, packages }, null, 2));
+  return failed ? 1 : 0;
+}
+
 interface FlagSpec {
   /** Flags that consume the next argument as their value. */
   values: string[];
@@ -386,7 +445,7 @@ const COMMAND_FLAGS: Record<string, FlagSpec> = {
   },
   example: { values: ["--schema", "-o", "--out"], booleans: ["--check", "--workspace"] },
   types: { values: ["--schema", "-o", "--out"], booleans: ["--check", "--workspace"] },
-  diff: { values: ["--example", "--env"], booleans: ["--workspace"] },
+  diff: { values: ["--example", "--env"], booleans: ["--workspace", "--json"] },
   init: { values: ["--env", "-o", "--out"], booleans: ["--force"] },
 };
 
@@ -521,7 +580,15 @@ export function run(argv: string[], cwd = process.cwd()): number {
         const format: CheckFormat = has("--json") ? "json" : has("--github") ? "github" : "human";
         return runWorkspaceCheck(cwd, checkOptions(flag, has), format);
       }
-      if (cmd === "example" || cmd === "types" || cmd === "diff") {
+      if (cmd === "diff") {
+        return runWorkspaceDiff(
+          cwd,
+          flag("--example", ".env.example") as string,
+          flag("--env", ".env") as string,
+          has("--json"),
+        );
+      }
+      if (cmd === "example" || cmd === "types") {
         return runWorkspaceCommand(cwd, argvFromParsed(cmd, parsed, "--workspace"));
       }
       throw new Error(`--workspace is not supported for ${cmd}`);
@@ -699,24 +766,16 @@ export function run(argv: string[], cwd = process.cwd()): number {
     }
 
     if (cmd === "diff") {
-      const exampleName = flag("--example", ".env.example") as string;
-      const envName = flag("--env", ".env") as string;
-      const examplePath = resolve(cwd, exampleName);
-      const envPath = resolve(cwd, envName);
-      if (!existsSync(examplePath)) {
-        console.error(`missing ${exampleName}`);
-        return 1;
+      const report = diffProject(
+        cwd,
+        flag("--example", ".env.example") as string,
+        flag("--env", ".env") as string,
+      );
+      if (has("--json")) {
+        console.log(JSON.stringify(report, null, 2));
+        return report.ok ? 0 : 1;
       }
-      const example = parseEnv(readTextFile(examplePath, exampleName));
-      const env = existsSync(envPath) ? parseEnv(readTextFile(envPath, envName)) : {};
-      const { missing, extra } = diffExample(Object.keys(example), Object.keys(env));
-      for (const key of missing) console.error(`missing  ${key}`);
-      for (const key of extra) console.error(`extra    ${key}`);
-      if (missing.length === 0 && extra.length === 0) {
-        console.log("ok  env matches example");
-        return 0;
-      }
-      return missing.length ? 1 : 0;
+      return printDiff(report);
     }
 
     if (cmd === "init") {

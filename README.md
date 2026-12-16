@@ -227,7 +227,7 @@ envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix
 envsentinel scan [dir] [--exclude path]... [--staged] [--json | --sarif | --github] [--baseline file | --write-baseline file]
 envsentinel example [--schema file] [-o | --out .env.example] [--check]
 envsentinel types [--schema file] [-o | --out env.d.ts] [--check]
-envsentinel diff [--example .env.example] [--env .env]
+envsentinel diff [--example .env.example] [--env .env] [--json] [--workspace]
 envsentinel init [--env .env] [-o env.schema.json] [--force]
 envsentinel mcp
 envsentinel --help
@@ -242,7 +242,7 @@ Default env file: `.env`.
 | `--strict` | Warnings (unknown keys, duplicate assignments) in the env file are errors, not warnings |
 | `--strict-file` | Do not fill missing schema keys from `process.env` |
 | `--fix` | `check` appends missing keys that have a `default` to the env file (created if absent), then validates. Only key names are reported |
-| `--json` | `check` / `scan` print one machine-readable JSON object instead of the human report |
+| `--json` | `check` / `scan` / `diff` print one machine-readable JSON object instead of the human report |
 | `--github` | `check` prints GitHub Actions annotations (`::error` / `::warning`, `::notice` for `--fix`ed keys) with the env file and assignment line; `scan` prints one `::error` per leak with file, line, kind, and variable name. Cannot be combined with `--json` (or `--sarif` for `scan`) |
 | `--sarif` | `scan` prints a SARIF 2.1.0 log instead (for GitHub code scanning); cannot be combined with `--json` |
 | `--exclude` | `scan` skips a file or directory (resolved from the current directory); repeat the flag for more paths |
@@ -290,6 +290,8 @@ Options apply to each package and resolve relative to that package (so `--schema
 { "ok": false, "env": ".env", "variables": 0,
   "issues": [{ "key": "DATABASE_URL", "message": "required", "severity": "error" }] }
 ```
+
+`diff --json` prints the same shape as the MCP `diff_env` tool (`{ ok, example, env, missing, extra }`), and `diff --workspace --json` prints one aggregate `{ ok, packages }` object instead of one object per package.
 
 Exit codes:
 
