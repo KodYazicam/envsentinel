@@ -56,7 +56,8 @@ scan:
   Google / Telegram / npm / Hugging Face / DigitalOcean / SendGrid / Shopify /
   Square / Linear / Supabase / Pulumi / New Relic / Postman / Notion / Airtable /
   Sentry / Sonar / Databricks / Replicate / Mailchimp / Brevo / PlanetScale /
-  Docker Hub / RubyGems / PyPI / Twilio / Plaid / Firebase / PEM shapes. Skips
+  Docker Hub / RubyGems / PyPI / Twilio / Plaid / Firebase / xAI / Vault /
+  Mapbox / age / PEM shapes. Skips
   node_modules, .git, dist, .venv, vendor, lockfiles, and .env.example.
   --exclude skips another file or directory (resolved from the current
   directory; repeat the flag for more paths).

@@ -36,12 +36,15 @@ const SECRET_VALUE = [
   { kind: "anthropic-key", regex: /\bsk-ant-[A-Za-z0-9_-]{20,}\b/g },
   { kind: "groq-key", regex: /\bgsk_[A-Za-z0-9]{40,}\b/g },
   { kind: "perplexity-key", regex: /\bpplx-[A-Za-z0-9]{32,}\b/g },
+  { kind: "xai-key", regex: /\bxai-[A-Za-z0-9]{60,}\b/g },
   { kind: "stripe-key", regex: /\b(?:sk|rk)_live_[A-Za-z0-9]{16,}\b/g },
   { kind: "stripe-webhook", regex: /\bwhsec_[A-Za-z0-9]{16,}\b/g },
   { kind: "private-key", regex: /-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----/g },
+  { kind: "age-secret-key", regex: /\bAGE-SECRET-KEY-1[0-9A-Z]{58}\b/g },
   { kind: "slack-token", regex: /\bxox[abceprsd]-[A-Za-z0-9-]{10,}\b/g },
   { kind: "slack-webhook", regex: /\bhttps:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9/_-]{10,}\b/g },
   { kind: "discord-webhook", regex: /\bhttps:\/\/(?:discord|discordapp)\.com\/api\/webhooks\/\d+\/[A-Za-z0-9_-]{20,}\b/g },
+  { kind: "discord-bot-token", regex: /\b[MNO][A-Za-z0-9_-]{23,25}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,38}\b/g },
   { kind: "google-api-key", regex: /\bAIza[0-9A-Za-z_-]{35}\b/g },
   { kind: "google-oauth-client-secret", regex: /\bGOCSPX-[A-Za-z0-9_-]{20,}\b/g },
   { kind: "telegram-bot-token", regex: /\b\d{8,10}:[A-Za-z0-9_-]{35}\b/g },
@@ -75,6 +78,8 @@ const SECRET_VALUE = [
   { kind: "newrelic-key", regex: /\bNRAK-[A-Z0-9]{27}\b/g },
   { kind: "postman-key", regex: /\bPMAK-[a-f0-9]{24}-[a-f0-9]{34}\b/g },
   { kind: "slack-app-token", regex: /\bxapp-\d-[A-Z0-9]+-\d+-[A-Za-z0-9]{20,}\b/g },
+  { kind: "vault-token", regex: /\bhv[rsb]\.[A-Za-z0-9_-]{24,}\b/g },
+  { kind: "mapbox-secret-token", regex: /\bsk\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b/g },
 ];
 
 const SKIP_SCAN =
