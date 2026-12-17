@@ -228,7 +228,7 @@ A standard [JSON Schema](https://json-schema.org) (Draft 2020-12) is accepted an
 
 ```bash
 envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json | --github]
-envsentinel scan [dir | -] [--exclude path]... [--staged | --since ref] [--entropy] [--json | --sarif | --github] [--baseline file | --write-baseline file]
+envsentinel scan [dir | -] [--exclude path]... [--staged | --since ref | --history [--depth n]] [--entropy] [--json | --sarif | --github] [--baseline file | --write-baseline file]
 envsentinel example [--schema file] [-o | --out .env.example] [--check]
 envsentinel types [--schema file] [-o | --out env.d.ts] [--check]
 envsentinel diff [--example .env.example] [--env .env] [--json] [--workspace]
@@ -253,6 +253,8 @@ Default env file: `.env`.
 | `--exclude` | `scan` skips a file or directory (resolved from the current directory); repeat the flag for more paths |
 | `--staged` | `scan` reads the content staged in git (the index) instead of the working tree, for a pre-commit hook; cannot be combined with a target |
 | `--since` | `scan` reads only the working-tree files that differ from a git ref; cannot be combined with `--staged` or a target |
+| `--history` | `scan` reads the blobs touched by the last commits reachable from HEAD instead of the working tree and reports the oldest scanned commit that still contains each finding; cannot be combined with a target, `--staged`, or `--since` |
+| `--depth` | `scan --history` walks this many commits (default `100`); `--depth all` walks the whole history |
 | `--entropy` | `scan` also flags long random-looking values assigned to credential-like keys (a heuristic, off by default) |
 | `--scan` | `doctor` also scans the tree for leaked secrets (the skip list and `.envsentinelignore` apply) |
 | `--baseline` | `scan` suppresses the findings recorded in a baseline file (same file, kind, and line fingerprint); only new findings fail the run |
@@ -402,6 +404,8 @@ envsentinel scan --since origin/main
 
 Committed, staged, and unstaged changes are all included (`git diff <ref>`), untracked and deleted files are not, and paths are reported relative to the current directory. The built-in skip list, `--exclude`, every output format, and baselines keep working. It cannot be combined with `--staged` or a positional target, and a ref that does not resolve fails with a clear error.
 
+`scan --history` looks backwards instead: it reads every blob touched by the last `--depth` commits reachable from HEAD (default `100`, `--depth all` for the whole history) and reports each finding with the oldest scanned commit that still contains it - a short SHA in text and `--github` output, a `commit` field in `--json`, and the message in SARIF. A secret that was committed once and deleted afterwards is still found, because a green working-tree scan is not "no secrets in git". The built-in skip list, `--exclude`, `.envsentinelignore`, `--entropy`, baselines, and every output format apply; each path and blob is read once, blobs over 5 MB are skipped, and repeated revisions of the same line collapse to one finding. It cannot be combined with a target, `--staged`, or `--since`. A shallow clone only has the commits it fetched, so fetch the full history first (`git fetch --unshallow`, or `fetch-depth: 0` with `actions/checkout`).
+
 A known false positive can be suppressed in place, in any comment syntax: `envsentinel-ignore` on the line, `envsentinel-ignore-next-line` on its own line above, or `envsentinel-ignore-file` at the start of a line (comment punctuation is allowed; usually the top). The markers are exact, case-sensitive words, and they stay visible in review diffs. A file that merely mentions `envsentinel-ignore-file` in prose is still scanned:
 
 ```bash
@@ -446,6 +450,8 @@ The action builds this repository (no npm registry) and runs `check` (then `scan
 | `baseline` | empty | `scan --baseline <file>`, so only findings not in the baseline fail |
 | `entropy` | `false` | `scan --entropy` (also flag high-entropy values assigned to credential-like keys) |
 | `since` | empty | `scan --since <ref>` (only files changed since a git ref; the whole tree is scanned otherwise) |
+| `history` | `false` | `scan --history` (the checkout needs the full history: `fetch-depth: 0`) |
+| `history-depth` | empty | `scan --depth <n\|all>` together with `history` |
 
 ```yaml
 - uses: KodYazicam/envsentinel@main

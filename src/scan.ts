@@ -6,6 +6,11 @@ export interface Leak {
   line: number;
   kind: string;
   key?: string;
+  /**
+   * Commit the content was found in, for `scan --history`. The working tree,
+   * index, and --since scans have no commit to attribute, so it stays unset.
+   */
+  commit?: string;
 }
 
 export interface FingerprintedLeak extends Leak {

@@ -49,6 +49,14 @@ inputs:
     description: Only scan files changed since this git ref (scan --since); empty scans the whole tree
     required: false
     default: ""
+  history:
+    description: Scan the blobs of past commits instead of the working tree (scan --history). The checkout needs the full history (actions/checkout with fetch-depth 0)
+    required: false
+    default: "false"
+  history-depth:
+    description: Number of commits to walk with history, or "all" (scan --depth); empty uses the CLI default of 100
+    required: false
+    default: ""
 runs:
   using: composite
   steps:
@@ -85,6 +93,8 @@ runs:
         ANNOTATIONS: ${{ inputs.annotations }}
         ENTROPY: ${{ inputs.entropy }}
         SINCE: ${{ inputs.since }}
+        HISTORY: ${{ inputs.history }}
+        HISTORY_DEPTH: ${{ inputs.history-depth }}
       run: |
         extra=()
         while IFS= read -r path; do
@@ -93,10 +103,15 @@ runs:
         if [ -n "$BASELINE" ]; then extra+=(--baseline "$BASELINE"); fi
         if [ "$ANNOTATIONS" = "true" ]; then extra+=(--github); fi
         if [ "$ENTROPY" = "true" ]; then extra+=(--entropy); fi
-        # --since takes no scan target; the whole tree is the default otherwise.
+        if [ -n "$HISTORY_DEPTH" ]; then extra+=(--depth "$HISTORY_DEPTH"); fi
+        # --since and --history take no scan target; the whole tree is the default otherwise.
         target=(.)
         if [ -n "$SINCE" ]; then
           target=()
           extra+=(--since "$SINCE")
+        fi
+        if [ "$HISTORY" = "true" ]; then
+          target=()
+          extra+=(--history)
         fi
         node "${GITHUB_ACTION_PATH}/dist/cli.js" scan "${target[@]}" "${extra[@]}"

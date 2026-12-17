@@ -92,7 +92,9 @@ export function sarifFromLeaks(leaks: Leak[], version?: string): SarifLog {
     ruleId: leak.kind,
     level: "error",
     message: {
-      text: `Potential ${leak.kind} secret${leak.key ? ` in ${leak.key}` : ""}`,
+      text: `Potential ${leak.kind} secret${leak.key ? ` in ${leak.key}` : ""}${
+        leak.commit ? ` (commit ${leak.commit.slice(0, 7)})` : ""
+      }`,
     },
     locations: [
       {
