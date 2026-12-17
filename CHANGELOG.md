@@ -29,6 +29,8 @@ Related: [#126 - feat(scan): committed ignore file (.envsentinelignore)](https:/
 
 **Full changelog:** [v1.8.0...v1.9.0](https://github.com/KodYazicam/envsentinel/compare/v1.8.0...v1.9.0)
 
+## [1.8.0] - 2026-12-17
+
 An entropy and CI-action release. The `--entropy` fallback now reads structured
 assignments (YAML, JSON, TOML, log lines) and single-line JSON objects instead
 of only `.env`-style pairs, and a dotted or hyphenated key such as
