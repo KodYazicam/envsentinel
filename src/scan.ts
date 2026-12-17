@@ -394,7 +394,9 @@ export function scanTextWithFingerprints(
   options: ScanOptions = {},
 ): FingerprintedLeak[] {
   if (!shouldScanFile(file)) return [];
-  const lines = source.split(/\r?\n/);
+  // The env parser accepts LF, CRLF, and a lone CR; the scanner has to see
+  // the same lines or line numbers, keys, and baselines all drift.
+  const lines = source.split(/\r\n|\n|\r/);
   // A file-level marker anywhere wins; the usual place is the top of a fixture
   // that exists only to hold fake credentials.
   if (lines.some((line) => ignoreDirective(line) === "file")) return [];

@@ -22,6 +22,12 @@ describe("entropy heuristic", () => {
     expect(leaks[0]).toMatchObject({ file: "app.env", line: 1, kind: "high-entropy-string", key: "API_KEY" });
   });
 
+  it("reads assignments from lone-CR lines", () => {
+    const leaks = scanText("app.env", `SAFE=1\rAPI_KEY=${RANDOM}\r`, { entropy: true });
+    expect(leaks).toHaveLength(1);
+    expect(leaks[0]).toMatchObject({ line: 2, kind: "high-entropy-string", key: "API_KEY" });
+  });
+
   it("reads quoted and commented-out assignments", () => {
     expect(scanText("app.env", `SIGNING_SECRET="${RANDOM}"\n`, { entropy: true })[0]?.kind).toBe("high-entropy-string");
     expect(scanText("app.env", `# GITHUB_TOKEN=${RANDOM}\n`, { entropy: true })[0]?.key).toBe("GITHUB_TOKEN");
