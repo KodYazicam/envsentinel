@@ -654,6 +654,93 @@ describe("diff --json", () => {
   });
 });
 
+describe("check --expand", () => {
+  function expandable(): string {
+    const dir = project({
+      fields: {
+        PORT: { type: "number" },
+        DATABASE_URL: { type: "url" },
+      },
+    });
+    writeFileSync(
+      join(dir, ".env"),
+      "BASE_PORT=4000\nHOST=db.local\nPORT=${BASE_PORT}\nDATABASE_URL=postgres://${HOST}:5432/app\n",
+    );
+    return dir;
+  }
+
+  it("resolves references before validating", () => {
+    const dir = expandable();
+
+    // Without the flag the file is validated exactly as written.
+    expect(capture(() => run(["check", "--strict-file"], dir)).code).toBe(1);
+    const expanded = capture(() => run(["check", "--expand", "--strict-file"], dir));
+    expect(expanded.code).toBe(0);
+    expect(expanded.out.join("\n")).toContain("ok  2 variables");
+  });
+
+  it("uses process.env as a fallback unless --strict-file", () => {
+    const dir = project({ fields: { PORT: { type: "number" } } });
+    writeFileSync(join(dir, ".env"), "PORT=${ENVSENTINEL_EXPAND_OS}\n");
+    const previous = process.env.ENVSENTINEL_EXPAND_OS;
+    process.env.ENVSENTINEL_EXPAND_OS = "5000";
+    try {
+      expect(capture(() => run(["check", "--expand", "--strict-file"], dir)).code).toBe(1);
+      expect(capture(() => run(["check", "--expand"], dir)).code).toBe(0);
+    } finally {
+      if (previous === undefined) delete process.env.ENVSENTINEL_EXPAND_OS;
+      else process.env.ENVSENTINEL_EXPAND_OS = previous;
+    }
+  });
+
+  it("reports an undefined reference as a warning with its line", () => {
+    const dir = project({ fields: { A: { type: "string", required: false } } });
+    writeFileSync(join(dir, ".env"), "A=${MISSING}\n");
+
+    const result = capture(() => run(["check", "--expand", "--json", "--strict-file"], dir));
+    expect(result.code).toBe(0);
+    const report = JSON.parse(result.out.join("\n"));
+    expect(report.ok).toBe(true);
+    expect(report.issues).toEqual([
+      { key: "A", message: "undefined variable (MISSING)", severity: "warning", line: 1 },
+    ]);
+    expect(JSON.stringify(report)).not.toContain("${MISSING}");
+  });
+
+  it("fails on the warning with --strict", () => {
+    const dir = project({ fields: { A: { type: "string", required: false } } });
+    writeFileSync(join(dir, ".env"), "A=${MISSING}\n");
+
+    const result = capture(() => run(["check", "--expand", "--strict", "--strict-file"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("warn   A: undefined variable (MISSING)");
+    expect(result.err.join("\n")).toContain("--strict: warnings are not allowed");
+  });
+
+  it("annotates the warning with --github", () => {
+    const dir = project({ fields: { A: { type: "string", required: false } } });
+    writeFileSync(join(dir, ".env"), "A=${MISSING}\n");
+
+    const result = capture(() => run(["check", "--expand", "--github", "--strict-file"], dir));
+    expect(result.code).toBe(0);
+    expect(result.out.join("\n")).toContain(
+      "::warning file=.env,line=1,title=envsentinel::A: undefined variable (MISSING)",
+    );
+  });
+
+  it("is only accepted by check", () => {
+    const dir = project({ fields: {} });
+    const result = capture(() => run(["example", "--expand"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("unknown option: --expand");
+  });
+
+  it("is listed in the help text", () => {
+    const help = capture(() => run(["check", "--help"]));
+    expect(help.out.join("\n")).toContain("--expand");
+  });
+});
+
 describe("prototype-named keys", () => {
   it("checks, fixes, and re-inits without losing them", () => {
     const dir = project(

@@ -271,3 +271,60 @@ describe("envsentinel mcp tool edges", () => {
     expect(result.extra).toEqual(["C"]);
   });
 });
+
+describe("envsentinel mcp expansion", () => {
+  function expandable(): string {
+    const root = mkdtempSync(join(tmpdir(), "envsentinel-mcp-expand-"));
+    writeFileSync(
+      join(root, "env.schema.json"),
+      JSON.stringify({
+        fields: {
+          PORT: { type: "number" },
+          BASE_PORT: { type: "number", required: false },
+        },
+      }),
+    );
+    writeFileSync(join(root, ".env"), "BASE_PORT=4000\nPORT=${BASE_PORT}\n");
+    return root;
+  }
+
+  it("expands references when asked, like check --expand", () => {
+    const root = expandable();
+    expect(validateEnvironment({ root }).ok).toBe(false);
+
+    const result = validateEnvironment({ root, expand: true });
+    expect(result.ok).toBe(true);
+    expect(result.variables).toBe(2);
+    expect(JSON.stringify(result)).not.toContain("4000");
+  });
+
+  it("reports undefined references without a value and respects strictFile", () => {
+    const root = mkdtempSync(join(tmpdir(), "envsentinel-mcp-expand-os-"));
+    const key = "ENVSENTINEL_MCP_EXPAND_OS";
+    writeFileSync(
+      join(root, "env.schema.json"),
+      JSON.stringify({ fields: { [key]: { type: "string" } } }),
+    );
+    writeFileSync(join(root, ".env"), `${key}=\${${key}}\n`);
+    const previous = process.env[key];
+    process.env[key] = "from-os";
+    try {
+      // MCP defaults to strictFile: process.env is not consulted.
+      const strict = validateEnvironment({ root, expand: true });
+      expect(strict.ok).toBe(false);
+      expect(strict.issues).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            key,
+            message: `undefined variable (${key})`,
+            severity: "warning",
+          }),
+        ]),
+      );
+      expect(validateEnvironment({ root, expand: true, strictFile: false }).ok).toBe(true);
+    } finally {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    }
+  });
+});
