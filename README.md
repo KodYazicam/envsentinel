@@ -285,7 +285,7 @@ In a monorepo every package usually has its own `env.schema.json` and `.env`. Li
 { "packages": ["apps/*", "packages/*"] }
 ```
 
-`*` matches inside a single path segment; every matched directory is a package. Wildcards skip hidden directories and build/vendor output (`node_modules`, `dist`, `coverage`, ...); list such a directory explicitly if it really is a package. Then pass `--workspace`:
+`*` matches inside a single path segment; every matched directory is a package. Wildcards skip hidden directories and build/vendor output (`node_modules`, `dist`, `coverage`, ...); list such a directory explicitly if it really is a package. A pattern may not contain `..`, and a package that resolves outside the workspace root (for example through a symlink) is an error, so a committed workspace file cannot point `--fix` or `example` at an arbitrary directory. Then pass `--workspace`:
 
 ```bash
 envsentinel check --workspace --strict-file

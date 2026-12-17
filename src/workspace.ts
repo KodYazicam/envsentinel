@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { matchesSegment } from "./glob.js";
 import { jsonErrorReason, readTextFile, stripBom } from "./project.js";
 import { shouldSkipDir } from "./scan.js";
@@ -44,6 +44,24 @@ function expandPattern(cwd: string, pattern: string): string[] {
   return bases.filter((dir) => existsSync(dir) && statSync(dir).isDirectory());
 }
 
+/**
+ * Whether `dir` really lives under `root`, after following symlinks. A
+ * workspace file is committed content: a package entry must not be able to
+ * point a write command at an arbitrary directory outside the workspace.
+ */
+function isInside(root: string, dir: string): boolean {
+  let realRoot: string;
+  let realDir: string;
+  try {
+    realRoot = realpathSync(root);
+    realDir = realpathSync(dir);
+  } catch {
+    return false;
+  }
+  const rel = relative(realRoot, realDir);
+  return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
 export function loadWorkspace(cwd: string): Workspace {
   const path = resolve(cwd, WORKSPACE_FILE);
   if (!existsSync(path)) {
@@ -71,10 +89,18 @@ export function loadWorkspace(cwd: string): Workspace {
     if (pattern.startsWith("/") || /^[A-Za-z]:[\\/]/.test(pattern)) {
       throw new Error(`${WORKSPACE_FILE}: package pattern must be relative: "${pattern}"`);
     }
+    if (pattern.split(/[\\/]/).some((segment) => segment === "..")) {
+      throw new Error(`${WORKSPACE_FILE}: package pattern must stay inside the workspace: "${pattern}"`);
+    }
   }
   const packages = [...new Set((patterns as string[]).flatMap((pattern) => expandPattern(cwd, pattern)))].sort();
   if (packages.length === 0) {
     throw new Error(`${WORKSPACE_FILE}: no packages matched ${(patterns as string[]).join(", ")}`);
+  }
+  for (const pkg of packages) {
+    if (!isInside(cwd, pkg)) {
+      throw new Error(`${WORKSPACE_FILE}: package resolves outside the workspace: ${pkg}`);
+    }
   }
   return { packages };
 }
