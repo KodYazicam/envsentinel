@@ -5,6 +5,50 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.0] - 2026-12-17
+
+A project-health release. `envsentinel doctor` answers "is this repository's
+environment setup healthy?" in one read-only command - schema, env validation,
+git hygiene for `.env`, generated files, and an optional secret scan - and runs
+in a monorepo with `--workspace`. `.envsentinelignore` patterns gain `**` for
+any number of path segments, and the lost `1.8.0` changelog header is restored.
+
+Related: [#129 - feat(cli): doctor project health check](https://github.com/KodYazicam/envsentinel/pull/129), [#131 - feat(scan): match ** across segments in .envsentinelignore](https://github.com/KodYazicam/envsentinel/pull/131), [#133 - feat(cli): doctor --workspace for monorepos](https://github.com/KodYazicam/envsentinel/pull/133).
+
+### Added
+
+- `envsentinel doctor`: one read-only health check. It reports the schema
+  (error when missing or invalid), the env file (warning when missing;
+  duplicate assignments warn), validation against the schema using the file
+  content only (no `process.env` fill), git hygiene for `.env*` files that are
+  not examples (tracked is an error, not ignored is a warning, not being in a
+  repository is skipped), `.env.example` / `env.d.ts` freshness (stale is an
+  error, a missing example warns, a missing types file is skipped), and an
+  optional tree scan with `--scan`. Warnings fail only with `--strict`;
+  `--json` prints one `{ ok, checks }` object without env values.
+  ([#129](https://github.com/KodYazicam/envsentinel/pull/129), closes
+  [#127](https://github.com/KodYazicam/envsentinel/issues/127))
+- `doctor --workspace` runs the same checks in every package of
+  `envsentinel.workspace.json` (options resolve per package), prints `# package`
+  headers, aggregates `--json` into one `{ ok, packages }` object, and exits 1
+  when any package fails.
+  ([#133](https://github.com/KodYazicam/envsentinel/pull/133), closes
+  [#132](https://github.com/KodYazicam/envsentinel/issues/132))
+- `.envsentinelignore` treats a `**` segment as zero or more path segments, so
+  `**/fixtures` covers a fixtures directory at any depth and
+  `apps/**/generated` every nesting level. `*` keeps its single-segment
+  meaning, the matcher is memoized, and there is still no negation.
+  ([#131](https://github.com/KodYazicam/envsentinel/pull/131), closes
+  [#130](https://github.com/KodYazicam/envsentinel/issues/130))
+
+### Fixed
+
+- `CHANGELOG.md` had lost the `## [1.8.0]` header, so its notes ran into the
+  1.9.0 section and a per-version extraction (the release workflow) found
+  nothing for v1.8.0.
+
+**Full changelog:** [v1.9.0...v1.10.0](https://github.com/KodYazicam/envsentinel/compare/v1.9.0...v1.10.0)
+
 ## [1.9.0] - 2026-12-17
 
 A scanner release. A committed `.envsentinelignore` at the scan root is now
