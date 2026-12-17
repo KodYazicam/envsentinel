@@ -44,12 +44,11 @@ check:
   --strict-file is set. Unknown keys and duplicate assignments are
   warnings unless --strict is set (then they fail the run). Empty values
   fall back to the field default when one is declared. --fix appends
-  missing keys
-  that have a default to the env file (creating it if needed) before
-  validating; only key names are reported. --json prints a machine-
-  readable report (issues and counts only, never values). --github prints
-  GitHub Actions annotations (::error / ::warning / ::notice) with the
-  env file and assignment line instead.
+  missing keys that have a default to the env file (creating it if
+  needed) before validating; only key names are reported. --json prints
+  a machine-readable report (issues and counts only, never values).
+  --github prints GitHub Actions annotations (::error / ::warning /
+  ::notice) with the env file and assignment line instead.
 
 scan:
   Walks source-like files and reports AWS / GitHub / GitLab / OpenAI /
@@ -393,6 +392,14 @@ function printDoctor(report: DoctorReport): void {
   else console.error(`error  ${summary}`);
 }
 
+/** Output path: `-o` and `--out` are aliases, so giving both is ambiguous. */
+function outFlag(flag: (name: string, fallback?: string) => string | undefined): string | undefined {
+  const short = flag("-o");
+  const long = flag("--out");
+  if (short !== undefined && long !== undefined) throw new Error("choose one of -o or --out");
+  return short ?? long;
+}
+
 function checkOptions(flag: (name: string, fallback?: string) => string | undefined, has: (name: string) => boolean): CheckOptions {
   return {
     schema: flag("--schema"),
@@ -536,6 +543,8 @@ interface FlagSpec {
   values: string[];
   /** Flags that stand alone. */
   booleans: string[];
+  /** Value flags that may be given more than once (the rest are single). */
+  repeatable?: string[];
 }
 
 /**
@@ -550,6 +559,7 @@ const COMMAND_FLAGS: Record<string, FlagSpec> = {
   scan: {
     values: ["--baseline", "--write-baseline", "--exclude", "--since", "--depth"],
     booleans: ["--json", "--sarif", "--github", "--workspace", "--staged", "--entropy", "--history"],
+    repeatable: ["--exclude"],
   },
   example: { values: ["--schema", "-o", "--out"], booleans: ["--check", "--workspace"] },
   types: { values: ["--schema", "-o", "--out"], booleans: ["--check", "--workspace"] },
@@ -571,9 +581,15 @@ interface ParsedArgv {
 function parseArgv(argv: string[], spec: FlagSpec): ParsedArgv {
   const values = new Set(spec.values);
   const booleans = new Set(spec.booleans);
+  const repeatable = new Set(spec.repeatable ?? []);
   const flags = new Map<string, string | true>();
   const repeated = new Map<string, string[]>();
   const setValue = (name: string, value: string): void => {
+    // A single-value flag given twice used to keep the last value silently:
+    // `--env .env --env .env.local` would read only one file. Fail instead.
+    if (flags.has(name) && !repeatable.has(name)) {
+      throw new Error(`option ${name} given more than once (it takes a single value)`);
+    }
     flags.set(name, value);
     const list = repeated.get(name) ?? [];
     list.push(value);
@@ -620,12 +636,20 @@ function parseArgv(argv: string[], spec: FlagSpec): ParsedArgv {
   return { flags, repeated, positionals };
 }
 
-/** Whether -h/--help appears before a `--` terminator. */
-function wantsHelp(argv: string[]): boolean {
+/**
+ * Whether -h/--help is an option here, before a `--` terminator. A value flag
+ * consumes the next token, so `--env -h` asks for an env file named "-h", not
+ * for help (the missing value is reported by the parser).
+ */
+function wantsHelp(argv: string[], spec?: FlagSpec): boolean {
+  const values = new Set(spec?.values ?? []);
   for (let i = 1; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--") return false;
     if (arg === "-h" || arg === "--help") return true;
+    const eq = arg.indexOf("=");
+    // `--flag=value` carries its own value; `--flag value` consumes the next.
+    if (eq < 0 && values.has(arg)) i += 1;
   }
   return false;
 }
@@ -661,12 +685,12 @@ export function run(argv: string[], cwd = process.cwd()): number {
   }
 
   try {
-    if (wantsHelp(argv)) {
+    const spec = COMMAND_FLAGS[cmd];
+    if (wantsHelp(argv, spec)) {
       console.log(help());
       return 0;
     }
 
-    const spec = COMMAND_FLAGS[cmd];
     if (!spec) {
       console.error(cmd.startsWith("-") ? `unknown option: ${cmd} (see --help)` : `unknown command: ${cmd}`);
       return 1;
@@ -703,7 +727,7 @@ export function run(argv: string[], cwd = process.cwd()): number {
       if (cmd === "example" || cmd === "types") {
         // One package generates one file; concatenating them on stdout would
         // silently produce a file that is valid for no package.
-        if ((flag("-o") ?? flag("--out")) === "-") {
+        if (outFlag(flag) === "-") {
           throw new Error(`--workspace cannot be combined with -o - (${cmd} writes one file per package)`);
         }
         return runWorkspaceCommand(cwd, argvFromParsed(cmd, parsed, "--workspace"));
@@ -957,13 +981,13 @@ export function run(argv: string[], cwd = process.cwd()): number {
 
     if (cmd === "example") {
       const { schema } = loadSchema(cwd, flag("--schema"));
-      const out = flag("-o") ?? flag("--out") ?? ".env.example";
+      const out = outFlag(flag) ?? ".env.example";
       return emitGenerated(cmd, cwd, out, exampleFromSchema(schema), has("--check"));
     }
 
     if (cmd === "types") {
       const { schema } = loadSchema(cwd, flag("--schema"));
-      const out = flag("-o") ?? flag("--out") ?? "env.d.ts";
+      const out = outFlag(flag) ?? "env.d.ts";
       return emitGenerated(cmd, cwd, out, typesFromSchema(schema), has("--check"));
     }
 
@@ -987,7 +1011,7 @@ export function run(argv: string[], cwd = process.cwd()): number {
         return 1;
       }
       const source = readTextFile(resolve(cwd, envName), envName);
-      const out = flag("-o") ?? flag("--out") ?? "env.schema.json";
+      const out = outFlag(flag) ?? "env.schema.json";
       const content = `${JSON.stringify(schemaFromEnv(source, defaultSchemaName(cwd)), null, 2)}\n`;
       if (out === "-") {
         console.log(content.replace(/\n$/, ""));

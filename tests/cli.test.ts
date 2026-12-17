@@ -210,6 +210,44 @@ describe("cli argument parsing", () => {
     expect(result.err.join("\n")).toContain("unexpected argument: b");
   });
 
+  it("rejects a repeated single-value option instead of keeping the last one", () => {
+    const dir = project({ fields: {} });
+    for (const args of [
+      ["check", "--env", "a.env", "--env", "b.env"],
+      ["check", "--schema=x.json", "--schema", "y.json"],
+    ]) {
+      const result = capture(() => run(args, dir));
+      expect(result.code).toBe(1);
+      expect(result.err.join("\n")).toContain("given more than once");
+    }
+  });
+
+  it("keeps --exclude repeatable", () => {
+    const root = mkdtempSync(join(tmpdir(), "envsentinel-cli-exclude-"));
+    for (const name of ["one", "two"]) {
+      mkdirSync(join(root, name));
+      writeFileSync(join(root, name, "leak.env"), `TOKEN=${FAKE_OPENAI_KEY}\n`);
+    }
+    const result = capture(() => run(["scan", "--json", "--exclude", "one", "--exclude", "two"], root));
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.out.join("\n")).leaks).toEqual([]);
+  });
+
+  it("reads -h as a value instead of printing help", () => {
+    const dir = project({ fields: {} });
+    const result = capture(() => run(["check", "--env", "-h"], dir));
+    expect(result.code).toBe(1);
+    expect(result.out.join("\n")).not.toContain("Usage:");
+    expect(result.err.join("\n")).toContain("missing value for --env");
+  });
+
+  it("rejects -o together with --out", () => {
+    const dir = project({ fields: {} });
+    const result = capture(() => run(["example", "-o", "a.example", "--out", "b.example"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("choose one of -o or --out");
+  });
+
   it("treats everything after -- as a positional", () => {
     const root = mkdtempSync(join(tmpdir(), "envsentinel-cli-dash-"));
     mkdirSync(join(root, "-dash"));
