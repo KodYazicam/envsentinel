@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -261,6 +261,29 @@ describe("cli init", () => {
     expect(result.code).toBe(1);
     expect(result.err.join("\n")).toContain("refusing to overwrite the source env file .env");
     expect(readFileSync(join(dir, ".env"), "utf8")).toBe(env);
+  });
+
+  it("refuses an output hardlink that shares the env file's inode", () => {
+    const dir = temp();
+    const env = "SECRET=keep-me\n";
+    writeFileSync(join(dir, ".env"), env);
+    linkSync(join(dir, ".env"), join(dir, "schema-link.json"));
+
+    const result = capture(() => run(["init", "--force", "-o", "schema-link.json"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("refusing to overwrite the source env file .env");
+    expect(readFileSync(join(dir, ".env"), "utf8")).toBe(env);
+  });
+
+  it("refuses to write the schema over another env file", () => {
+    const dir = temp();
+    writeFileSync(join(dir, ".env"), "A=1\n");
+    writeFileSync(join(dir, "prod.env"), "SECRET=keep-me\n");
+
+    const result = capture(() => run(["init", "-o", "prod.env"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("refusing to overwrite the env file prod.env");
+    expect(readFileSync(join(dir, "prod.env"), "utf8")).toBe("SECRET=keep-me\n");
   });
 
   it("prefixes write errors with the output path", () => {

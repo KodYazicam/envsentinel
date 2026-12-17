@@ -271,6 +271,8 @@ Default env file: `.env`.
 | `-o, --out` | Output path for `example` / `types` / `init` (default `.env.example` / `env.d.ts` / `env.schema.json`); `-` prints to stdout |
 | `--force` | `init` replaces an existing schema file |
 
+Generated output never replaces an env file: `example`, `types`, `init`, and `scan --write-baseline` refuse a path named `env`, `.env`, `.envrc`, `.env.*` (other than `.env.example` / `.env.sample` / `.env.template`), or `*.env`, directly or through a symlink. `init` also refuses a hardlink to the env file it reads.
+
 Every value flag also accepts the `--flag=value` form, for example `--schema=env.schema.json` or `-o=env.d.ts`. Unknown options and unexpected positional arguments are errors, a value flag given twice is an error too (only `--exclude` repeats), `-o` cannot be combined with its alias `--out`, and `--` ends option parsing so a path that starts with `-` can still be scanned:
 
 ```bash

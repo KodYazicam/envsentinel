@@ -85,14 +85,15 @@ scan:
   --baseline suppresses findings recorded in a baseline file (same file,
   kind, and line fingerprint), so only new findings fail the run;
   --write-baseline records the current findings into one instead
-  (- prints it to stdout).
+  (- prints it to stdout; an env file path is refused).
 
 example / types:
   Generate .env.example / env.d.ts from the schema. -o - prints to stdout.
   --check reports whether the output file is current instead of writing it
   (exit 1 when it is stale or missing). Example placeholders honor pattern,
   length, enum, and numeric bounds; a required field whose constraints no
-  placeholder can satisfy is an error (set a matching default).
+  placeholder can satisfy is an error (set a matching default). Writing
+  over an env file is refused.
 
 diff:
   Compares .env with .env.example: a key missing from .env fails the run,
@@ -111,8 +112,8 @@ init:
   Infers env.schema.json from an existing env file: types come from each
   value, keys that look secret get "secret": true, and comment lines above
   a key become its description. Values are never copied into the schema.
-  Refuses to overwrite an existing file unless --force is passed; -o -
-  prints the schema to stdout.
+  Refuses to overwrite an existing file unless --force is passed, and never
+  writes over an env file; -o - prints the schema to stdout.
 
 doctor:
   Runs a project health check without changing anything: the schema
@@ -179,9 +180,45 @@ function sameFile(a: string, b: string): boolean {
   const right = resolve(b);
   if (left === right) return true;
   try {
+    // Hardlinks share an inode but not a path name, so realpath alone misses
+    // them: init -o hardlink-to-.env would still overwrite the source.
+    const first = statSync(left);
+    const second = statSync(right);
+    if (first.ino !== 0 && first.dev === second.dev && first.ino === second.ino) return true;
+  } catch {
+    // One side does not exist (yet): fall through to the path spelling.
+  }
+  try {
     return realpathSync(left) === realpathSync(right);
   } catch {
-    // One side does not exist (yet): the resolved spelling is the best answer.
+    return false;
+  }
+}
+
+/**
+ * Whether a path is an environment file rather than a generated artifact.
+ * An output generator must never replace one of these: the content is real
+ * configuration (often production secrets), not a file it owns.
+ */
+function isEnvOutput(path: string): boolean {
+  const base = basename(path);
+  if (/^\.env\.(example|sample|template)$/.test(base)) return false;
+  return (
+    base === "env" ||
+    base === ".env" ||
+    base === ".envrc" ||
+    base.startsWith(".env.") ||
+    base.endsWith(".env")
+  );
+}
+
+/** Directly, or through a symlink that resolves to an env file. */
+function refusesEnvOutput(cwd: string, out: string): boolean {
+  const path = resolve(cwd, out);
+  if (isEnvOutput(path)) return true;
+  try {
+    return isEnvOutput(realpathSync(path));
+  } catch {
     return false;
   }
 }
@@ -221,6 +258,9 @@ function emitGenerated(
     // console.log adds the final newline back; no "wrote" line for stdout.
     console.log(content.replace(/\n$/, ""));
     return 0;
+  }
+  if (refusesEnvOutput(cwd, out)) {
+    throw new Error(`refusing to overwrite the env file ${out} (choose another output path)`);
   }
   writeOutput(cwd, out, content);
   console.log(`wrote ${out}`);
@@ -822,6 +862,15 @@ export function run(argv: string[], cwd = process.cwd()): number {
       if (writeBaselineName !== undefined && (json || sarif || github)) {
         throw new Error("--write-baseline cannot be combined with --json, --sarif, or --github");
       }
+      if (
+        writeBaselineName !== undefined &&
+        writeBaselineName !== "-" &&
+        refusesEnvOutput(cwd, writeBaselineName)
+      ) {
+        throw new Error(
+          `refusing to overwrite the env file ${writeBaselineName} (choose another --write-baseline path)`,
+        );
+      }
       let baseline: Baseline | undefined;
       if (baselineName !== undefined) {
         const baselinePath = resolve(cwd, baselineName);
@@ -1069,6 +1118,10 @@ export function run(argv: string[], cwd = process.cwd()): number {
         console.error(
           `refusing to overwrite the source env file ${envName} (choose another -o path)`,
         );
+        return 1;
+      }
+      if (out !== "-" && refusesEnvOutput(cwd, out)) {
+        console.error(`refusing to overwrite the env file ${out} (choose another -o path)`);
         return 1;
       }
       const source = readTextFile(envPath, envName);
