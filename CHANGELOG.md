@@ -5,6 +5,85 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.0] - 2026-12-17
+
+A scanning and tooling minor. The scanner learns five more credential families
+(xAI, HashiCorp Vault, Mapbox secret tokens, age secret keys, Discord bot
+tokens), `.envsentinelignore` gains `!` negation, JSON Schema import resolves
+local `$ref` pointers, and `doctor --github` emits Actions annotations. A CLI
+fix makes a repeated single-value option an error instead of silently keeping
+the last value, the README synopsis now matches the implemented flags, and
+seeded property tests cover the parser, example generator, schema and baseline
+invariants.
+
+Related: [#138 - feat(ignore): negation patterns in .envsentinelignore](https://github.com/KodYazicam/envsentinel/pull/138), [#140 - feat(json-schema): resolve local $ref pointers](https://github.com/KodYazicam/envsentinel/pull/140), [#142 - fix(cli): stop silently dropping repeated single-value options](https://github.com/KodYazicam/envsentinel/pull/142), [#144 - feat(scan): detect xAI, Vault, Mapbox, age, and Discord bot tokens](https://github.com/KodYazicam/envsentinel/pull/144), [#146 - feat(doctor): --github annotations for failing checks](https://github.com/KodYazicam/envsentinel/pull/146), [#148 - docs: align the CLI synopsis with the implemented flags](https://github.com/KodYazicam/envsentinel/pull/148), [#150 - test: property tests for parse, example, schema, and baseline invariants](https://github.com/KodYazicam/envsentinel/pull/150).
+
+### Added
+
+- `.envsentinelignore` honours a leading `!`: a negated pattern re-includes a
+  path matched by an earlier one. Patterns apply in file order and the last
+  match wins, the walk does not prune an ignored directory so re-inclusion
+  works at any depth, and `--exclude` still takes precedence. `./!name`
+  addresses a literal name that starts with `!`. The same matcher covers
+  `--staged` / `--since` / `--history` and the MCP `scan_secrets` tool.
+  ([#138](https://github.com/KodYazicam/envsentinel/pull/138), closes
+  [#137](https://github.com/KodYazicam/envsentinel/issues/137))
+- JSON Schema import resolves local `$ref` pointers (`#/$defs/...`,
+  `#/definitions/...`) instead of rejecting them: chains are followed and
+  sibling keywords merge over the target, pointer tokens are decoded
+  (`a~1b` → `a/b`, `a~0b` → `a~b`, `%20` → space), and the root document
+  itself may be a `$ref`. External refs, unresolved pointers, cycles,
+  non-schema targets, and `$ref` to `false` are clear errors that name the
+  field; `allOf` / `anyOf` / `oneOf` / `not` stay rejected.
+  ([#140](https://github.com/KodYazicam/envsentinel/pull/140), closes
+  [#139](https://github.com/KodYazicam/envsentinel/issues/139))
+- Secret detection covers five more families: xAI keys (`xai-`), HashiCorp
+  Vault tokens (`hvs.` / `hvb.` / `hvr.`), Mapbox secret tokens (`sk.`; public
+  `pk.` tokens stay clean), age secret keys (`AGE-SECRET-KEY-1`), and Discord
+  bot tokens. Each kind has positive and negative fixtures, and the provider
+  lists in the README, SECURITY.md, and `--help` are updated.
+  ([#144](https://github.com/KodYazicam/envsentinel/pull/144), closes
+  [#143](https://github.com/KodYazicam/envsentinel/issues/143))
+- `doctor --github` prints one Actions workflow command per failing check
+  (`::error` / `::warning`) instead of the human report: ok and skipped checks
+  print nothing, hint details are appended to the message (still without env
+  values), `--workspace` prefixes each annotation with the package path, and
+  `--json` / `--github` are mutually exclusive.
+  ([#146](https://github.com/KodYazicam/envsentinel/pull/146), closes
+  [#145](https://github.com/KodYazicam/envsentinel/issues/145))
+
+### Fixed
+
+- A value flag given twice is an error instead of silently keeping the last
+  value (`--env .env --env .env.local` used to read one file). Only
+  `--exclude` is repeatable now. `--env -h` reports the missing value instead
+  of printing help, `-o` cannot be combined with its alias `--out`, and the
+  broken line in the `check` help text is reflowed.
+  ([#142](https://github.com/KodYazicam/envsentinel/pull/142), closes
+  [#141](https://github.com/KodYazicam/envsentinel/issues/141))
+
+### Changed
+
+- The README synopsis lists `--workspace` for `check`, `example`, `types`, and
+  `doctor`, and `-o | --out` everywhere the alias is accepted (`example`,
+  `types`, `init`); `--help` matches. The ROADMAP marks `doctor`
+  (`--workspace` / `--github`), ignore negation, and local `$ref` as shipped.
+  ([#148](https://github.com/KodYazicam/envsentinel/pull/148), closes
+  [#147](https://github.com/KodYazicam/envsentinel/issues/147))
+
+### Tests
+
+- Seeded property tests (a deterministic LCG, so a failure reproduces) check
+  six invariants: `formatEnvValue` → `parseEnv` and `stringifyEnv` →
+  `parseEnv` round-trips over random strings and hostile keys
+  (`__proto__`, `constructor`, `toString`), that a generated example
+  validates, that `schemaFromEnv` never copies a value, and that a baseline
+  suppresses exactly its leaks while a changed value is kept.
+  ([#150](https://github.com/KodYazicam/envsentinel/pull/150), closes
+  [#149](https://github.com/KodYazicam/envsentinel/issues/149))
+
+**Full changelog:** [v1.11.0...v1.12.0](https://github.com/KodYazicam/envsentinel/compare/v1.11.0...v1.12.0)
+
 ## [1.11.0] - 2026-12-17
 
 A history release. `scan --history` looks backwards through git, where a
