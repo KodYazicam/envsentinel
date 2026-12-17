@@ -194,11 +194,121 @@ describe("standard JSON Schema import", () => {
     ).toThrow(/"pattern" must be a string/);
   });
 
+  it("resolves local $ref pointers from $defs and definitions", () => {
+    const schema = parseSchema({
+      $schema: draft,
+      type: "object",
+      required: ["TOKEN"],
+      $defs: {
+        secret: { type: "string", writeOnly: true, description: "shared secret" },
+        port: { type: "integer", default: 3000 },
+      },
+      definitions: { flag: { type: "boolean" } },
+      properties: {
+        TOKEN: { $ref: "#/$defs/secret" },
+        PORT: { $ref: "#/$defs/port" },
+        DEBUG: { $ref: "#/definitions/flag" },
+      },
+    });
+    expect(schema.fields.TOKEN).toMatchObject({
+      type: "string",
+      secret: true,
+      required: true,
+      description: "shared secret",
+    });
+    expect(schema.fields.PORT).toMatchObject({ type: "number", default: "3000" });
+    expect(schema.fields.DEBUG.type).toBe("boolean");
+  });
+
+  it("follows chained refs and merges sibling keywords over the target", () => {
+    const schema = parseSchema({
+      type: "object",
+      $defs: {
+        base: { type: "string", description: "base" },
+        alias: { $ref: "#/$defs/base" },
+      },
+      properties: { A: { $ref: "#/$defs/alias", description: "override" } },
+    });
+    expect(schema.fields.A).toMatchObject({ type: "string", description: "override" });
+  });
+
+  it("supports a root $ref", () => {
+    const schema = parseSchema({
+      $schema: draft,
+      $ref: "#/$defs/root",
+      $defs: { root: { type: "object", properties: { A: { type: "string" } } } },
+    });
+    expect(schema.fields.A.type).toBe("string");
+  });
+
+  it("decodes escaped and percent-encoded pointer tokens", () => {
+    const schema = parseSchema({
+      type: "object",
+      $defs: {
+        "a/b": { type: "string" },
+        "c~d": { type: "number" },
+        "e f": { type: "boolean" },
+      },
+      properties: {
+        SLASH: { $ref: "#/$defs/a~1b" },
+        TILDE: { $ref: "#/$defs/c~0d" },
+        SPACE: { $ref: "#/$defs/e%20f" },
+      },
+    });
+    expect(schema.fields.SLASH.type).toBe("string");
+    expect(schema.fields.TILDE.type).toBe("number");
+    expect(schema.fields.SPACE.type).toBe("boolean");
+  });
+
+  it("merges siblings over a boolean true schema", () => {
+    const schema = parseSchema({
+      type: "object",
+      $defs: { any: true },
+      properties: { A: { $ref: "#/$defs/any", description: "free form" } },
+    });
+    expect(schema.fields.A).toMatchObject({ type: "string", description: "free form" });
+  });
+
+  it("rejects unresolved, circular, external, and non-schema refs", () => {
+    expect(() =>
+      parseSchema({ type: "object", properties: { A: { $ref: "#/$defs/missing" } } }),
+    ).toThrow(/unresolved "\$ref"/);
+    expect(() =>
+      parseSchema({
+        type: "object",
+        $defs: { A: { $ref: "#/$defs/B" }, B: { $ref: "#/$defs/A" } },
+        properties: { A: { $ref: "#/$defs/A" } },
+      }),
+    ).toThrow(/circular "\$ref"/);
+    expect(() =>
+      parseSchema({ type: "object", properties: { A: { $ref: "https://example.com/a.json" } } }),
+    ).toThrow(/only local "\$ref" pointers are supported/);
+    expect(() =>
+      parseSchema({ type: "object", properties: { A: { $ref: 5 } } }),
+    ).toThrow(/"\$ref" must be a string/);
+    expect(() =>
+      parseSchema({ type: "object", properties: { A: { $ref: "#/%zz" } } }),
+    ).toThrow(/invalid "\$ref" pointer/);
+    expect(() =>
+      parseSchema({ type: "object", $defs: { n: 5 }, properties: { A: { $ref: "#/$defs/n" } } }),
+    ).toThrow(/field A must be an object/);
+    expect(() =>
+      parseSchema({ type: "object", $defs: { none: false }, properties: { A: { $ref: "#/$defs/none" } } }),
+    ).toThrow(/boolean schema "false"/);
+    expect(() =>
+      parseSchema({
+        type: "object",
+        $defs: { none: false },
+        properties: { A: { $ref: "#/$defs/none", description: "x" } },
+      }),
+    ).toThrow(/allows no value/);
+  });
+
   const invalid: Array<[string, unknown, RegExp]> = [
     [
-      "$ref",
-      { $schema: draft, type: "object", properties: { A: { $ref: "#/$defs/A" } } },
-      /"\$ref" is not supported/,
+      "external $ref",
+      { $schema: draft, type: "object", properties: { A: { $ref: "https://example.com/schema.json" } } },
+      /only local "\$ref" pointers are supported/,
     ],
     [
       "root composition",

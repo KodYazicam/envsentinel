@@ -4,14 +4,15 @@ import type { EnvType, FieldSchema } from "./schema.js";
  * Import the useful subset of a standard JSON Schema (Draft 2020-12) document
  * into the envsentinel field model.
  *
- * Structural keywords that would change *which* fields exist ($ref, allOf,
- * anyOf, oneOf, ...) are rejected instead of silently producing a partial
- * schema. Pure validation keywords (pattern, minLength, ...) are not enforced
- * by envsentinel and are documented as ignored.
+ * Local $ref pointers (#/$defs/..., #/definitions/...) are resolved before
+ * conversion; external references and cycles are clear errors. Structural
+ * keywords that would change *which* fields exist (allOf, anyOf, oneOf, ...)
+ * are rejected instead of silently producing a partial schema. Pure validation
+ * keywords (pattern, minLength, ...) are not enforced by envsentinel and are
+ * documented as ignored.
  */
 
 const UNSUPPORTED = [
-  "$ref",
   "allOf",
   "anyOf",
   "oneOf",
@@ -105,13 +106,89 @@ function formatType(format: unknown): EnvType {
   return "string";
 }
 
+/** Deepest `$ref` chain accepted; a cycle is reported before this anyway. */
+const MAX_REF_DEPTH = 32;
+
+/**
+ * Walk a local JSON Pointer URI fragment (`#/a~1b/c`) from the document root.
+ * `~1` is `/` and `~0` is `~`, and the fragment is percent-decoded first.
+ */
+function pointerTarget(
+  root: Record<string, unknown>,
+  ref: string,
+  source: string,
+  label: string,
+): unknown {
+  let current: unknown = root;
+  for (const rawToken of ref.slice(1).split("/").slice(1)) {
+    let token: string;
+    try {
+      token = decodeURIComponent(rawToken).replaceAll("~1", "/").replaceAll("~0", "~");
+    } catch {
+      fail(source, `${label}: invalid "$ref" pointer ${JSON.stringify(ref)}`);
+    }
+    if (Array.isArray(current)) {
+      if (!/^\d+$/.test(token) || Number(token) >= current.length) {
+        fail(source, `${label}: unresolved "$ref" ${JSON.stringify(ref)}`);
+      }
+      current = current[Number(token)];
+    } else if (isRecord(current) && Object.hasOwn(current, token)) {
+      current = current[token];
+    } else {
+      fail(source, `${label}: unresolved "$ref" ${JSON.stringify(ref)}`);
+    }
+  }
+  return current;
+}
+
+/**
+ * Resolve a local `$ref` against the original document, following chains and
+ * rejecting cycles. Sibling keywords are merged over the referenced schema
+ * (Draft 2020-12 applies both), so `{ "$ref": "#/$defs/base", "default": "x" }`
+ * keeps the override.
+ */
+function resolveRef(
+  raw: unknown,
+  root: Record<string, unknown>,
+  source: string,
+  label: string,
+  trail: string[] = [],
+): unknown {
+  if (!isRecord(raw)) return raw;
+  const ref = raw.$ref;
+  if (ref === undefined) return raw;
+  if (typeof ref !== "string") fail(source, `${label}: "$ref" must be a string`);
+  if (!ref.startsWith("#")) {
+    fail(source, `${label}: only local "$ref" pointers are supported (got ${JSON.stringify(ref)})`);
+  }
+  if (trail.includes(ref)) {
+    fail(source, `${label}: circular "$ref" (${[...trail, ref].join(" -> ")})`);
+  }
+  if (trail.length >= MAX_REF_DEPTH) fail(source, `${label}: "$ref" chain is too deep`);
+  const resolved = resolveRef(pointerTarget(root, ref, source, label), root, source, label, [
+    ...trail,
+    ref,
+  ]);
+  const siblings: Record<string, unknown> = { ...raw };
+  delete siblings.$ref;
+  if (Object.keys(siblings).length === 0) return resolved;
+  if (resolved === true) return siblings;
+  if (resolved === false) {
+    fail(source, `${label}: "$ref" resolves to the boolean schema "false", which allows no value`);
+  }
+  if (!isRecord(resolved)) fail(source, `${label}: "$ref" must resolve to a schema object`);
+  return { ...resolved, ...siblings };
+}
+
 function convertProperty(
   key: string,
   raw: unknown,
   required: boolean,
   source: string,
+  root: Record<string, unknown>,
 ): FieldSchema {
   const label = `field ${key}`;
+  raw = resolveRef(raw, root, source, label);
   // Draft 2020-12 allows boolean schemas: `true` accepts anything (an env
   // value is still a string), `false` accepts nothing.
   if (raw === true) return { type: "string", required };
@@ -199,7 +276,11 @@ function convertProperty(
 
 export function convertJsonSchema(raw: unknown, source: string): { name?: string; fields: Record<string, FieldSchema> } {
   if (!isRecord(raw)) fail(source, "expected a JSON Schema object");
-  const data = raw as Record<string, unknown>;
+  // Pointers are resolved against the original document, never a merged copy.
+  const root = raw as Record<string, unknown>;
+  const resolvedRoot = resolveRef(root, root, source, "root");
+  if (!isRecord(resolvedRoot)) fail(source, "expected a JSON Schema object at the root");
+  const data = resolvedRoot;
   const rootNames = typeNames(data.type);
   if (data.type !== undefined && rootNames === undefined) {
     fail(source, `"type" must be a string or an array of strings at the root`);
@@ -235,7 +316,7 @@ export function convertJsonSchema(raw: unknown, source: string): { name?: string
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
       fail(source, `invalid field name "${key}"`);
     }
-    fields.set(key, convertProperty(key, value, required.includes(key), source));
+    fields.set(key, convertProperty(key, value, required.includes(key), source, root));
   }
 
   return {
