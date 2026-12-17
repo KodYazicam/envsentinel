@@ -577,6 +577,70 @@ describe("invokedDirectly", () => {
   });
 });
 
+describe("constraint fields", () => {
+  it("enforces numeric bounds on number fields", () => {
+    const parsed = parseSchema({ fields: { PORT: { type: "number", min: 1, max: 65535 } } });
+    expect(validateEnv({ PORT: "8080" }, parsed).ok).toBe(true);
+    const low = validateEnv({ PORT: "0" }, parsed);
+    expect(low.ok).toBe(false);
+    expect(low.issues[0].message).toBe("less than 1");
+    expect(validateEnv({ PORT: "70000" }, parsed).issues[0].message).toBe("greater than 65535");
+  });
+
+  it("enforces length bounds on the raw value", () => {
+    const parsed = parseSchema({ fields: { NAME: { type: "string", minLength: 3, maxLength: 5 } } });
+    expect(validateEnv({ NAME: "abc" }, parsed).ok).toBe(true);
+    expect(validateEnv({ NAME: "ab" }, parsed).issues[0].message).toBe("shorter than 3 characters");
+    expect(validateEnv({ NAME: "abcdef" }, parsed).issues[0].message).toBe("longer than 5 characters");
+  });
+
+  it("checks a default against the bounds", () => {
+    expect(() =>
+      parseSchema({ fields: { PORT: { type: "number", min: 10, default: "5" } } }),
+    ).toThrow(/invalid default \(less than 10\)/);
+    expect(() =>
+      parseSchema({ fields: { NAME: { type: "string", maxLength: 2, default: "abc" } } }),
+    ).toThrow(/invalid default \(longer than 2 characters\)/);
+  });
+
+  it("rejects malformed or misplaced bounds", () => {
+    expect(() => parseSchema({ fields: { X: { type: "number", min: "1" } } })).toThrow(/"min" must be a finite number/);
+    expect(() => parseSchema({ fields: { X: { type: "number", max: Number.POSITIVE_INFINITY } } })).toThrow(/"max" must be a finite number/);
+    expect(() => parseSchema({ fields: { X: { type: "string", min: 1 } } })).toThrow(/"min" is only allowed for number fields/);
+    expect(() => parseSchema({ fields: { X: { type: "number", minLength: 1 } } })).toThrow(/"minLength" is only allowed for textual fields/);
+    expect(() => parseSchema({ fields: { X: { type: "boolean", maxLength: 1 } } })).toThrow(/"maxLength" is only allowed for textual fields/);
+    expect(() => parseSchema({ fields: { X: { type: "number", min: 5, max: 1 } } })).toThrow(/"min" must not be greater than "max"/);
+    expect(() => parseSchema({ fields: { X: { type: "string", minLength: 5, maxLength: 1 } } })).toThrow(/"minLength" must not be greater than "maxLength"/);
+    expect(() => parseSchema({ fields: { X: { type: "string", minLength: 1.5 } } })).toThrow(/"minLength" must be a non-negative integer/);
+    expect(() => parseSchema({ fields: { X: { type: "string", maxLength: -1 } } })).toThrow(/"maxLength" must be a non-negative integer/);
+    expect(() => parseSchema({ fields: { X: { type: "string", maxLength: 0 } } })).toThrow(/"maxLength": 0 allows only an empty value/);
+  });
+
+  it("allows maxLength 0 when the field is optional", () => {
+    const parsed = parseSchema({ fields: { NOTE: { type: "string", required: false, maxLength: 0 } } });
+    expect(validateEnv({}, parsed).ok).toBe(true);
+  });
+
+  it("generates an example that satisfies the bounds", () => {
+    const cases: Array<Record<string, Record<string, unknown>>> = [
+      { PORT: { type: "number", min: 1024, max: 2048 } },
+      { NEG: { type: "number", max: -10 } },
+      { NAME: { type: "string", minLength: 20 } },
+      { SHORT: { type: "string", maxLength: 4 } },
+      { URL: { type: "url", minLength: 40 } },
+      { EMAIL: { type: "email", minLength: 30 } },
+      { BLOB: { type: "json", minLength: 8 } },
+      { MODE: { type: "enum", values: ["a", "production"], minLength: 5 } },
+    ];
+    for (const fields of cases) {
+      const parsed = parseSchema({ fields });
+      const example = parseEnv(exampleFromSchema(parsed));
+      const report = validateEnv(example, parsed);
+      expect(report.issues.filter((issue) => issue.severity === "error")).toEqual([]);
+    }
+  });
+});
+
 describe("parseSchema", () => {
   it("rejects missing fields and unknown types", () => {
     expect(() => parseSchema({})).toThrow(/fields/);

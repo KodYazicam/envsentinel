@@ -12,6 +12,12 @@ export interface FieldSchema {
   description?: string;
   /** Regular expression the raw value must match, before coercion. */
   pattern?: string;
+  /** Inclusive numeric bounds, for `number` fields only. */
+  min?: number;
+  max?: number;
+  /** Bounds on the raw value string, for textual fields (`number`/`boolean` are rejected). */
+  minLength?: number;
+  maxLength?: number;
 }
 
 export interface EnvSchema {
@@ -31,7 +37,7 @@ export interface Issue {
 const TRUE = new Set(["1", "true", "yes", "on"]);
 const FALSE = new Set(["0", "false", "no", "off"]);
 const TYPES: EnvType[] = ["string", "number", "boolean", "url", "email", "enum", "json"];
-const FIELD_KEYS = new Set(["type", "required", "default", "values", "secret", "description", "pattern"]);
+const FIELD_KEYS = new Set(["type", "required", "default", "values", "secret", "description", "pattern", "min", "max", "minLength", "maxLength"]);
 const URL_SCHEMES = new Set(["http:", "https:", "postgres:", "postgresql:", "mysql:", "mongodb:", "mongo:", "redis:", "rediss:", "amqp:", "amqps:", "sqlite:"]);
 
 function isEmail(value: string): boolean {
@@ -114,6 +120,49 @@ export function parseSchema(raw: unknown, source = "schema"): EnvSchema {
         throw new Error(`${label}: invalid "pattern" (${(error as Error).message})`);
       }
     }
+    // min/max are numeric bounds and only make sense on a number field; a
+    // bound that is silently ignored would be worse than a schema error.
+    for (const bound of ["min", "max"] as const) {
+      const value = field[bound];
+      if (value === undefined) continue;
+      if (typeof value !== "number" || !Number.isFinite(value)) {
+        throw new Error(`${label}: "${bound}" must be a finite number`);
+      }
+      if (field.type !== "number") {
+        throw new Error(`${label}: "${bound}" is only allowed for number fields`);
+      }
+    }
+    if (
+      typeof field.min === "number" &&
+      typeof field.max === "number" &&
+      field.min > field.max
+    ) {
+      throw new Error(`${label}: "min" must not be greater than "max"`);
+    }
+    // Length bounds apply to the raw value string, like pattern, but only to
+    // textual types: a number or boolean has no meaningful raw length.
+    for (const bound of ["minLength", "maxLength"] as const) {
+      const value = field[bound];
+      if (value === undefined) continue;
+      if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
+        throw new Error(`${label}: "${bound}" must be a non-negative integer`);
+      }
+      if (field.type === "number" || field.type === "boolean") {
+        throw new Error(`${label}: "${bound}" is only allowed for textual fields (string, url, email, enum, json)`);
+      }
+    }
+    if (
+      typeof field.minLength === "number" &&
+      typeof field.maxLength === "number" &&
+      field.minLength > field.maxLength
+    ) {
+      throw new Error(`${label}: "minLength" must not be greater than "maxLength"`);
+    }
+    if (field.maxLength === 0 && field.required !== false) {
+      throw new Error(
+        `${label}: "maxLength": 0 allows only an empty value, which counts as missing; set "required": false`,
+      );
+    }
     let values: string[] | undefined;
     if (field.values !== undefined) {
       if (!Array.isArray(field.values) || field.values.some((item) => typeof item !== "string")) {
@@ -139,6 +188,10 @@ export function parseSchema(raw: unknown, source = "schema"): EnvSchema {
       secret: field.secret as boolean | undefined,
       description: field.description as string | undefined,
       pattern: field.pattern as string | undefined,
+      min: field.min as number | undefined,
+      max: field.max as number | undefined,
+      minLength: field.minLength as number | undefined,
+      maxLength: field.maxLength as number | undefined,
     };
     if (parsed.default !== undefined) {
       try {
@@ -162,11 +215,20 @@ export function coerce(value: string, field: FieldSchema): unknown {
   if (field.pattern !== undefined && !new RegExp(field.pattern).test(value)) {
     throw new Error(`does not match pattern ${field.pattern}`);
   }
+  // The length bounds also see the raw string, like pattern.
+  if (field.minLength !== undefined && value.length < field.minLength) {
+    throw new Error(`shorter than ${field.minLength} characters`);
+  }
+  if (field.maxLength !== undefined && value.length > field.maxLength) {
+    throw new Error(`longer than ${field.maxLength} characters`);
+  }
   switch (field.type) {
     case "number": {
       if (value.trim() === "") throw new Error("not a number");
       const n = Number(value);
       if (!Number.isFinite(n)) throw new Error("not a number");
+      if (field.min !== undefined && n < field.min) throw new Error(`less than ${field.min}`);
+      if (field.max !== undefined && n > field.max) throw new Error(`greater than ${field.max}`);
       return n;
     }
     case "boolean": {
@@ -304,41 +366,92 @@ function placeholderFor(key: string, field: FieldSchema): string {
   const blob = `${key} ${field.description ?? ""}`.toLowerCase();
   if (field.type === "url") {
     // Most specific service first, then generic database names.
-    if (/mongo/.test(blob)) return "mongodb://localhost:27017/app";
-    if (/mysql|mariadb/.test(blob)) return "mysql://user:pass@localhost:3306/app";
-    if (/redis/.test(blob)) return "redis://localhost:6379";
-    if (/postgres|pgsql|database|db_url/.test(blob)) return "postgres://user:pass@localhost:5432/app";
-    if (/supabase/.test(blob)) return "https://project.supabase.co";
-    if (/sentry/.test(blob)) return "https://public-key@o0.ingest.sentry.io/0";
-    if (/github/.test(blob)) return "https://api.github.com";
-    if (/gitlab/.test(blob)) return "https://gitlab.com";
-    if (/openai/.test(blob)) return "https://api.openai.com/v1";
-    if (/anthropic/.test(blob)) return "https://api.anthropic.com";
-    if (/stripe/.test(blob)) return "https://api.stripe.com";
-    if (/slack/.test(blob)) return "https://slack.com/api";
-    if (/discord/.test(blob)) return "https://discord.com/api";
-    return "https://example.com";
+    let url: string;
+    if (/mongo/.test(blob)) url = "mongodb://localhost:27017/app";
+    else if (/mysql|mariadb/.test(blob)) url = "mysql://user:pass@localhost:3306/app";
+    else if (/redis/.test(blob)) url = "redis://localhost:6379";
+    else if (/postgres|pgsql|database|db_url/.test(blob)) url = "postgres://user:pass@localhost:5432/app";
+    else if (/supabase/.test(blob)) url = "https://project.supabase.co";
+    else if (/sentry/.test(blob)) url = "https://public-key@o0.ingest.sentry.io/0";
+    else if (/github/.test(blob)) url = "https://api.github.com";
+    else if (/gitlab/.test(blob)) url = "https://gitlab.com";
+    else if (/openai/.test(blob)) url = "https://api.openai.com/v1";
+    else if (/anthropic/.test(blob)) url = "https://api.anthropic.com";
+    else if (/stripe/.test(blob)) url = "https://api.stripe.com";
+    else if (/slack/.test(blob)) url = "https://slack.com/api";
+    else if (/discord/.test(blob)) url = "https://discord.com/api";
+    else url = "https://example.com";
+    return fitLength(url, field);
   }
   switch (field.type) {
     case "boolean":
       return "false";
     case "number":
-      return "0";
+      return String(clampNumber(0, field));
     case "email":
-      return "dev@example.com";
+      return fitLength("dev@example.com", field);
     case "enum": {
       // An empty enum value is valid in the schema but counts as missing in
-      // check, so prefer the first non-empty value for the example.
+      // check, so prefer the first non-empty value the length bounds accept.
       const values = field.values ?? [];
-      return values.find((value) => value !== "") ?? values[0] ?? "";
+      return (
+        values.find((value) => value !== "" && fitsLength(value, field)) ??
+        values.find((value) => value !== "") ??
+        values[0] ??
+        ""
+      );
     }
     case "json":
-      return "{}";
+      return fitLength("{}", field);
     default:
       // check rejects an empty required variable, so a plain required string
       // gets the same non-empty placeholder as a secret. Optional strings can
       // stay empty.
-      return field.secret || field.required !== false ? "change-me" : "";
+      return fitLength(field.secret || field.required !== false ? "change-me" : "", field);
+  }
+}
+
+function clampNumber(value: number, field: FieldSchema): number {
+  if (field.min !== undefined && value < field.min) value = field.min;
+  if (field.max !== undefined && value > field.max) value = field.max;
+  return value;
+}
+
+function fitsLength(value: string, field: FieldSchema): boolean {
+  return (
+    (field.minLength === undefined || value.length >= field.minLength) &&
+    (field.maxLength === undefined || value.length <= field.maxLength)
+  );
+}
+
+/**
+ * Adjust a placeholder to the field's length bounds, so the generated example
+ * still validates. Padding goes where it cannot break the value: a URL path,
+ * the local part of an email, trailing whitespace in JSON.
+ */
+function fitLength(value: string, field: FieldSchema): string {
+  const { minLength, maxLength } = field;
+  if (maxLength !== undefined && value.length > maxLength) {
+    if (field.type === "url") value = "http://a";
+    else if (field.type === "email") value = "a@b.c";
+    else if (field.type === "json") value = maxLength >= 2 ? "{}" : maxLength === 1 ? "0" : "";
+    else value = value.slice(0, maxLength);
+  }
+  if (minLength === undefined || value.length >= minLength) return value;
+  switch (field.type) {
+    case "url": {
+      const base = value.endsWith("/") ? value : `${value}/`;
+      return base.length >= minLength ? base : base + "x".repeat(minLength - base.length);
+    }
+    case "email": {
+      const at = value.indexOf("@");
+      const pad = "x".repeat(minLength - value.length);
+      return at < 0 ? value + pad : `${value.slice(0, at)}${pad}${value.slice(at)}`;
+    }
+    case "json":
+      return value + " ".repeat(minLength - value.length);
+    default:
+      return value + "x".repeat(minLength - value.length);
   }
 }
 
