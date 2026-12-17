@@ -158,7 +158,9 @@ export function isIgnoredPath(file: string, rules: IgnoreRules | undefined): boo
   if (!rules) return false;
   const rel = relative(rules.base, resolve(file));
   // "" is the base itself; a path outside the base is not addressed by its file.
-  if (!rel || rel.startsWith("..") || isAbsolute(rel)) return false;
+  // Only ".." itself and "../" leave it: a name that merely starts with dots
+  // (a directory called "..fixtures") is still inside.
+  if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return false;
   const segments = rel.replaceAll("\\", "/").split("/");
   return rules.patterns.some((parts) => matchesPattern(parts, segments));
 }

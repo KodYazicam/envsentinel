@@ -59,6 +59,17 @@ describe("ignore file", () => {
     expect(isIgnoredPath(join(dir, "fixtures", "leak.env"), undefined)).toBe(false);
   });
 
+  it("treats a name that only starts with dots as inside the base", () => {
+    const dir = temp("dotdot");
+    writeIgnore(dir, ["..fixtures", "..env"]);
+    const rules = loadIgnoreRules(dir);
+    // "..fixtures" is a normal directory name, not the parent directory.
+    expect(isIgnoredPath(join(dir, "..fixtures", "a.env"), rules)).toBe(true);
+    expect(isIgnoredPath(join(dir, "..env"), rules)).toBe(true);
+    // A real parent path still leaves the base and is never matched.
+    expect(isIgnoredPath(join(dir, "..", "fixtures", "a.env"), rules)).toBe(false);
+  });
+
   it("matches * inside a single path segment only", () => {
     const dir = temp("star");
     writeIgnore(dir, ["apps/*/generated", "*.local.env"]);
