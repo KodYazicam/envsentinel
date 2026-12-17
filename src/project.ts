@@ -107,13 +107,14 @@ function patternSegments(line: string): string[] {
 }
 
 /**
- * Read `<base>/.envsentinelignore`, or undefined when the file is missing,
- * unreadable, or has no pattern. One pattern per line, relative to `base`;
- * blank lines and lines starting with `#` are ignored. `*` matches inside one
- * path segment and a `**` segment matches any number of segments, and a
- * pattern matches a path when it matches its leading segments, so a directory
- * pattern ignores the whole subtree. There is no negation: a skipped path is
- * skipped.
+ * Read `<base>/.envsentinelignore`, or undefined when the file is missing
+ * or has no pattern. A file that exists but cannot be read is an error, not
+ * a silent "no rules": skipping the skip list could hide a leak. One pattern
+ * per line, relative to `base`; blank lines and lines starting with `#` are
+ * ignored. `*` matches inside one path segment and a `**` segment matches
+ * any number of segments, and a pattern matches a path when it matches its
+ * leading segments, so a directory pattern ignores the whole subtree. There
+ * is no negation: a skipped path is skipped.
  */
 export function loadIgnoreRules(base: string): IgnoreRules | undefined {
   const dir = resolve(base);
