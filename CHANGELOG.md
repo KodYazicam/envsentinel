@@ -5,6 +5,27 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.14.0] - 2026-12-17
+
+A validation feature minor. `check` can resolve variable references before
+validating, on the CLI, in the MCP server, and in the GitHub Action.
+
+Related: [#172 - feat(check): expand ${VAR} references in env values](https://github.com/KodYazicam/envsentinel/pull/172).
+
+### Added
+
+- `check --expand` resolves `$NAME` / `${NAME}` references (also
+  `${NAME:-default}` / `${NAME-default}`, nested defaults, and a
+  backslash-escaped dollar) before validating, against the env file and,
+  unless `--strict-file`, `process.env`. A reference to the key being
+  expanded reads the fallback or default instead of its own assignment, so
+  `PORT=${PORT:-3000}` works. An undefined, circular, or too-deep reference
+  is a warning that expands to empty, and no diagnostic ever carries a
+  value. The MCP `validate_env` tool takes `expand`, the GitHub Action takes
+  an `expand` input, and `expandEnv` is exported from the library.
+  ([#172](https://github.com/KodYazicam/envsentinel/pull/172), closes
+  [#171](https://github.com/KodYazicam/envsentinel/issues/171))
+
 ## [1.13.0] - 2026-12-17
 
 A parsing, schema, and scanning minor. The parser accepts CR-only line endings and reports lines it cannot read, `init` refuses to overwrite the env file it read, the schema language gains numeric and length bounds, and secret scanning covers Grafana, Doppler, and Terraform Cloud tokens plus broader private-key blocks.
