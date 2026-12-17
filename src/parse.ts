@@ -123,7 +123,10 @@ export function parseEnvDocument(source: string): EnvDocument {
   // A UTF-8 BOM (a Windows editor saves one) is not part of the first key.
   // Every caller gets this, including diff, MCP, and init.
   const text = source.charCodeAt(0) === 0xfeff ? source.slice(1) : source;
-  const lines = text.split(/\r?\n/);
+  // LF, CRLF, or a lone CR (classic Mac): all three are line separators. A
+  // quoted value that spans lines is rejoined with "\n" below, so the
+  // separator spelling inside a multi-line value has always been normalised.
+  const lines = text.split(/\r\n|\n|\r/);
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i].trim();
     if (!line) {

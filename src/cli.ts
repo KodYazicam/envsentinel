@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, writeFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync, statSync } from "node:fs";
 import { basename, resolve, relative } from "node:path";
 import { formatEnvValue, duplicateKeys, ownValue, parseEnv, setOwn } from "./parse.js";
 import { validateEnv, exampleFromSchema, typesFromSchema, type Issue } from "./schema.js";
@@ -165,6 +165,22 @@ function writeOutput(cwd: string, out: string, content: string): void {
     writeFileSync(resolve(cwd, out), content);
   } catch (error) {
     throw new Error(`${out}: cannot write file (${(error as Error).message})`);
+  }
+}
+
+/**
+ * Whether two paths name the same file. Both sides are resolved first, and an
+ * existing symlink is followed, so `-o link-to-env` is caught too.
+ */
+function sameFile(a: string, b: string): boolean {
+  const left = resolve(a);
+  const right = resolve(b);
+  if (left === right) return true;
+  try {
+    return realpathSync(left) === realpathSync(right);
+  } catch {
+    // One side does not exist (yet): the resolved spelling is the best answer.
+    return false;
   }
 }
 
@@ -1039,12 +1055,21 @@ export function run(argv: string[], cwd = process.cwd()): number {
 
     if (cmd === "init") {
       const envName = flag("--env", ".env") as string;
-      if (!existsSync(resolve(cwd, envName))) {
+      const envPath = resolve(cwd, envName);
+      if (!existsSync(envPath)) {
         console.error(`missing ${envName}`);
         return 1;
       }
-      const source = readTextFile(resolve(cwd, envName), envName);
       const out = outFlag(flag) ?? "env.schema.json";
+      // The schema is inferred from this file; writing it back would replace
+      // the env file with JSON and lose every value it holds.
+      if (out !== "-" && sameFile(envPath, resolve(cwd, out))) {
+        console.error(
+          `refusing to overwrite the source env file ${envName} (choose another -o path)`,
+        );
+        return 1;
+      }
+      const source = readTextFile(envPath, envName);
       const content = `${JSON.stringify(schemaFromEnv(source, defaultSchemaName(cwd)), null, 2)}\n`;
       if (out === "-") {
         console.log(content.replace(/\n$/, ""));
