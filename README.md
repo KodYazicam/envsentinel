@@ -25,6 +25,7 @@
 - **types** — generate `env.d.ts` (`Env` plus `ProcessEnv` string fields)
 - **diff** — compare `.env` against `.env.example` (the classic “works on my machine” bug)
 - **init** — infer a schema from an existing `.env` (types, required, secret-looking keys, comments as descriptions)
+- **doctor** — one health check: schema, validation, git hygiene, generated files, optional secret scan
 
 ```bash
 npx @kodyazicam/envsentinel check
@@ -232,6 +233,7 @@ envsentinel example [--schema file] [-o | --out .env.example] [--check]
 envsentinel types [--schema file] [-o | --out env.d.ts] [--check]
 envsentinel diff [--example .env.example] [--env .env] [--json] [--workspace]
 envsentinel init [--env .env] [-o env.schema.json] [--force]
+envsentinel doctor [--schema file] [--env file] [--example file] [--types file] [--json] [--scan] [--strict]
 envsentinel mcp
 envsentinel --help
 envsentinel --version
@@ -242,16 +244,17 @@ Default env file: `.env`.
 
 | Flag | Meaning |
 | --- | --- |
-| `--strict` | Warnings (unknown keys, duplicate assignments) in the env file are errors, not warnings |
+| `--strict` | Warnings (unknown keys, duplicate assignments) in the env file are errors, not warnings; with `doctor`, any warning check fails the run |
 | `--strict-file` | Do not fill missing schema keys from `process.env` |
 | `--fix` | `check` appends missing keys that have a `default` to the env file (created if absent), then validates. Only key names are reported |
-| `--json` | `check` / `scan` / `diff` print one machine-readable JSON object instead of the human report |
+| `--json` | `check` / `scan` / `diff` / `doctor` print one machine-readable JSON object instead of the human report |
 | `--github` | `check` prints GitHub Actions annotations (`::error` / `::warning`, `::notice` for `--fix`ed keys) with the env file and assignment line; `scan` prints one `::error` per leak with file, line, kind, and variable name. Cannot be combined with `--json` (or `--sarif` for `scan`) |
 | `--sarif` | `scan` prints a SARIF 2.1.0 log instead (for GitHub code scanning); cannot be combined with `--json` |
 | `--exclude` | `scan` skips a file or directory (resolved from the current directory); repeat the flag for more paths |
 | `--staged` | `scan` reads the content staged in git (the index) instead of the working tree, for a pre-commit hook; cannot be combined with a target |
 | `--since` | `scan` reads only the working-tree files that differ from a git ref; cannot be combined with `--staged` or a target |
 | `--entropy` | `scan` also flags long random-looking values assigned to credential-like keys (a heuristic, off by default) |
+| `--scan` | `doctor` also scans the tree for leaked secrets (the skip list and `.envsentinelignore` apply) |
 | `--baseline` | `scan` suppresses the findings recorded in a baseline file (same file, kind, and line fingerprint); only new findings fail the run |
 | `--write-baseline` | `scan` records the current findings into a baseline file instead of reporting them; `-` prints it to stdout |
 | `--check` | `example` / `types` verify that the output file is current instead of writing it (exit 1 when stale or missing) |
@@ -298,6 +301,33 @@ Options apply to each package and resolve relative to that package (so `--schema
 
 `diff --json` prints the same shape as the MCP `diff_env` tool (`{ ok, example, env, missing, extra }`), and `diff --workspace --json` prints one aggregate `{ ok, packages }` object instead of one object per package.
 
+### Doctor
+
+`doctor` is the one-command health check. It never changes anything, and every check is independent: one broken file still produces a full report.
+
+```bash
+envsentinel doctor
+envsentinel doctor --scan --json
+```
+
+| Check | What it verifies |
+| --- | --- |
+| `schema` | The schema is discoverable and parses (error when missing or invalid) |
+| `env` | The env file exists and parses (warning when missing; duplicate assignments warn) |
+| `validate` | The env file validates against the schema, **file content only** (no `process.env` fill) |
+| `git` | For `.env*` files that are not examples: tracked by git is an error, not ignored is a warning, and not being in a repository is skipped |
+| `example` | `.env.example` exists and matches `envsentinel example` (warning when missing, error when stale) |
+| `types` | `env.d.ts` matches `envsentinel types` **when it exists** (skipped otherwise) |
+| `scan` | Only with `--scan`: the tree has no leaked secrets |
+
+`--schema`, `--env`, `--example`, and `--types` change which files are inspected. Warnings do not fail the run unless `--strict` is set. `--json` prints one object (`{ ok, checks }`, each check with `id`, `status`, `message`, and optional `details`) and never an env value:
+
+```json
+{ "ok": false,
+  "checks": [{ "id": "git", "status": "error", "message": ".env is tracked by git",
+               "details": ["untrack it: git rm --cached .env"] }] }
+```
+
 Exit codes:
 
 | Command | `0` | `1` |
@@ -307,6 +337,7 @@ Exit codes:
 | `diff` | keys match, or only extras | missing keys from the example |
 | `example` / `types` | wrote the file | schema missing / I/O error |
 | `init` | wrote the schema (or printed it) | env file missing, schema exists without `--force`, I/O error |
+| `doctor` | every check passes (warnings are allowed without `--strict`) | any error, or any warning with `--strict` |
 
 ## What `check` actually reads
 
