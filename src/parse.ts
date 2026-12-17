@@ -97,17 +97,36 @@ export function setOwn<T>(record: Record<string, T>, key: string, value: T): voi
   Object.defineProperty(record, key, { value, enumerable: true, configurable: true, writable: true });
 }
 
+export interface EnvLineIssue {
+  /** 1-based line in the source. */
+  line: number;
+  /** What is wrong with the line. Never the line content: it can hold a secret. */
+  reason: string;
+}
+
+export interface EnvDocument {
+  entries: EnvEntry[];
+  /** Lines that are neither blank, a comment, nor a readable assignment. */
+  skipped: EnvLineIssue[];
+}
+
 /**
- * Parse assignments in order, keeping the comment block that precedes each key.
- * The value rules are the ones `parseEnv` has always used.
+ * Parse the whole document: the assignments plus the lines that were silently
+ * unreadable before (a typo such as `KEY: value` used to disappear without a
+ * word). The line content is never reported - a malformed line can contain a
+ * secret - only its number and a reason.
  */
-export function parseEnvEntries(source: string): EnvEntry[] {
+export function parseEnvDocument(source: string): EnvDocument {
   const entries: EnvEntry[] = [];
+  const skipped: EnvLineIssue[] = [];
   const comments: string[] = [];
   // A UTF-8 BOM (a Windows editor saves one) is not part of the first key.
   // Every caller gets this, including diff, MCP, and init.
   const text = source.charCodeAt(0) === 0xfeff ? source.slice(1) : source;
-  const lines = text.split(/\r?\n/);
+  // LF, CRLF, or a lone CR (classic Mac): all three are line separators. A
+  // quoted value that spans lines is rejoined with "\n" below, so the
+  // separator spelling inside a multi-line value has always been normalised.
+  const lines = text.split(/\r\n|\n|\r/);
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i].trim();
     if (!line) {
@@ -121,12 +140,19 @@ export function parseEnvEntries(source: string): EnvEntry[] {
     }
     const cleaned = /^export\s/.test(line) ? line.slice(6).trim() : line;
     const eq = cleaned.indexOf("=");
-    if (eq <= 0) {
+    if (eq < 0) {
+      skipped.push({ line: i + 1, reason: 'not an assignment (no "=")' });
+      comments.length = 0;
+      continue;
+    }
+    if (eq === 0) {
+      skipped.push({ line: i + 1, reason: 'missing variable name before "="' });
       comments.length = 0;
       continue;
     }
     const key = cleaned.slice(0, eq).trim();
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
+      skipped.push({ line: i + 1, reason: "invalid variable name" });
       comments.length = 0;
       continue;
     }
@@ -172,7 +198,16 @@ export function parseEnvEntries(source: string): EnvEntry[] {
     });
     comments.length = 0;
   }
-  return entries;
+  return { entries, skipped };
+}
+
+/**
+ * Parse assignments in order, keeping the comment block that precedes each key.
+ * The value rules are the ones `parseEnv` has always used; `parseEnvDocument`
+ * additionally reports the lines that could not be read.
+ */
+export function parseEnvEntries(source: string): EnvEntry[] {
+  return parseEnvDocument(source).entries;
 }
 
 /**

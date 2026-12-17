@@ -261,6 +261,35 @@ function convertProperty(
   const extension = property["x-envsentinel"];
   if (isRecord(extension) && extension.secret === true) secret = true;
 
+  // JSON Schema applies minimum/maximum to numbers and minLength/maxLength to
+  // strings, so a keyword on any other type is ignored (like pattern above).
+  let min: number | undefined;
+  let max: number | undefined;
+  if (type === "number") {
+    for (const bound of ["minimum", "maximum"] as const) {
+      const value = property[bound];
+      if (value === undefined) continue;
+      if (typeof value !== "number" || !Number.isFinite(value)) {
+        fail(source, `${label}: "${bound}" must be a finite number`);
+      }
+      if (bound === "minimum") min = value;
+      else max = value;
+    }
+  }
+  let minLength: number | undefined;
+  let maxLength: number | undefined;
+  if (type === "string" || type === "url" || type === "email" || type === "enum") {
+    for (const bound of ["minLength", "maxLength"] as const) {
+      const value = property[bound];
+      if (value === undefined) continue;
+      if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
+        fail(source, `${label}: "${bound}" must be a non-negative integer`);
+      }
+      if (bound === "minLength") minLength = value;
+      else maxLength = value;
+    }
+  }
+
   return {
     type,
     required,
@@ -271,6 +300,10 @@ function convertProperty(
     secret,
     description,
     pattern,
+    min,
+    max,
+    minLength,
+    maxLength,
   };
 }
 

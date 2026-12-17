@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
-import { parseEnv, parseEnvEntries, duplicateKeys, stringifyEnv } from "../src/parse.js";
+import { parseEnv, parseEnvDocument, parseEnvEntries, duplicateKeys, stringifyEnv } from "../src/parse.js";
 import { walkScanFiles } from "../src/project.js";
 import { validateEnv, typesFromSchema, exampleFromSchema, parseSchema, type EnvSchema } from "../src/schema.js";
 import { scanText, diffExample } from "../src/scan.js";
@@ -71,6 +71,15 @@ BAD
     expect(env.C).toBe("end\\\nslash");
   });
 
+  it("splits CR-only line endings too", () => {
+    // A classic Mac file (a lone CR, no LF) is not one giant assignment.
+    expect(parseEnv('A=1\rB="two words"\rC=3\r')).toEqual({ A: "1", B: "two words", C: "3" });
+    expect(parseEnvEntries("A=1\r# note\rB=2\r")).toEqual([
+      { key: "A", value: "1", line: 1 },
+      { key: "B", value: "2", line: 3, description: "note" },
+    ]);
+  });
+
   it("keeps the backslash of an unknown escape in a double-quoted value", () => {
     const env = parseEnv('WIN_PATH="C:\\Users\\me"\nREGEX="\\d+"\nKNOWN="\\n\\t\\"\\\\"\n');
     expect(env.WIN_PATH).toBe("C:\\Users\\me");
@@ -104,6 +113,36 @@ BAD
     // The trailing backslash escapes nothing, but the quote never closes, so
     // the raw value (including the opening quote) is kept.
     expect(parseEnv('A="abc\\')).toEqual({ A: '"abc\\' });
+  });
+
+  it("reports unreadable lines by number and reason, never by content", () => {
+    const source = [
+      "# comment",
+      "GOOD=1",
+      "KEY: value",
+      "BAD-KEY=x",
+      "1BAD=x",
+      "=x",
+      "just some text",
+      'MULTI="line1',
+      "not an assignment inside the quote",
+      'line3"',
+      "AFTER=2",
+    ].join("\n");
+    const document = parseEnvDocument(source);
+    expect(document.entries.map((entry) => entry.key)).toEqual(["GOOD", "MULTI", "AFTER"]);
+    expect(document.skipped).toEqual([
+      { line: 3, reason: 'not an assignment (no "=")' },
+      { line: 4, reason: "invalid variable name" },
+      { line: 5, reason: "invalid variable name" },
+      { line: 6, reason: 'missing variable name before "="' },
+      { line: 7, reason: 'not an assignment (no "=")' },
+    ]);
+    // The line content is never part of the report.
+    const reported = JSON.stringify(document.skipped);
+    for (const content of ["KEY: value", "BAD-KEY", "1BAD", "just some text"]) {
+      expect(reported).not.toContain(content);
+    }
   });
 
   it("strips a leading UTF-8 BOM instead of losing the first key", () => {
@@ -573,6 +612,70 @@ describe("invokedDirectly", () => {
       expect(invokedDirectly(pathToFileURL(target).href)).toBe(true);
     } finally {
       process.argv[1] = original;
+    }
+  });
+});
+
+describe("constraint fields", () => {
+  it("enforces numeric bounds on number fields", () => {
+    const parsed = parseSchema({ fields: { PORT: { type: "number", min: 1, max: 65535 } } });
+    expect(validateEnv({ PORT: "8080" }, parsed).ok).toBe(true);
+    const low = validateEnv({ PORT: "0" }, parsed);
+    expect(low.ok).toBe(false);
+    expect(low.issues[0].message).toBe("less than 1");
+    expect(validateEnv({ PORT: "70000" }, parsed).issues[0].message).toBe("greater than 65535");
+  });
+
+  it("enforces length bounds on the raw value", () => {
+    const parsed = parseSchema({ fields: { NAME: { type: "string", minLength: 3, maxLength: 5 } } });
+    expect(validateEnv({ NAME: "abc" }, parsed).ok).toBe(true);
+    expect(validateEnv({ NAME: "ab" }, parsed).issues[0].message).toBe("shorter than 3 characters");
+    expect(validateEnv({ NAME: "abcdef" }, parsed).issues[0].message).toBe("longer than 5 characters");
+  });
+
+  it("checks a default against the bounds", () => {
+    expect(() =>
+      parseSchema({ fields: { PORT: { type: "number", min: 10, default: "5" } } }),
+    ).toThrow(/invalid default \(less than 10\)/);
+    expect(() =>
+      parseSchema({ fields: { NAME: { type: "string", maxLength: 2, default: "abc" } } }),
+    ).toThrow(/invalid default \(longer than 2 characters\)/);
+  });
+
+  it("rejects malformed or misplaced bounds", () => {
+    expect(() => parseSchema({ fields: { X: { type: "number", min: "1" } } })).toThrow(/"min" must be a finite number/);
+    expect(() => parseSchema({ fields: { X: { type: "number", max: Number.POSITIVE_INFINITY } } })).toThrow(/"max" must be a finite number/);
+    expect(() => parseSchema({ fields: { X: { type: "string", min: 1 } } })).toThrow(/"min" is only allowed for number fields/);
+    expect(() => parseSchema({ fields: { X: { type: "number", minLength: 1 } } })).toThrow(/"minLength" is only allowed for textual fields/);
+    expect(() => parseSchema({ fields: { X: { type: "boolean", maxLength: 1 } } })).toThrow(/"maxLength" is only allowed for textual fields/);
+    expect(() => parseSchema({ fields: { X: { type: "number", min: 5, max: 1 } } })).toThrow(/"min" must not be greater than "max"/);
+    expect(() => parseSchema({ fields: { X: { type: "string", minLength: 5, maxLength: 1 } } })).toThrow(/"minLength" must not be greater than "maxLength"/);
+    expect(() => parseSchema({ fields: { X: { type: "string", minLength: 1.5 } } })).toThrow(/"minLength" must be a non-negative integer/);
+    expect(() => parseSchema({ fields: { X: { type: "string", maxLength: -1 } } })).toThrow(/"maxLength" must be a non-negative integer/);
+    expect(() => parseSchema({ fields: { X: { type: "string", maxLength: 0 } } })).toThrow(/"maxLength": 0 allows only an empty value/);
+  });
+
+  it("allows maxLength 0 when the field is optional", () => {
+    const parsed = parseSchema({ fields: { NOTE: { type: "string", required: false, maxLength: 0 } } });
+    expect(validateEnv({}, parsed).ok).toBe(true);
+  });
+
+  it("generates an example that satisfies the bounds", () => {
+    const cases: Array<Record<string, Record<string, unknown>>> = [
+      { PORT: { type: "number", min: 1024, max: 2048 } },
+      { NEG: { type: "number", max: -10 } },
+      { NAME: { type: "string", minLength: 20 } },
+      { SHORT: { type: "string", maxLength: 4 } },
+      { URL: { type: "url", minLength: 40 } },
+      { EMAIL: { type: "email", minLength: 30 } },
+      { BLOB: { type: "json", minLength: 8 } },
+      { MODE: { type: "enum", values: ["a", "production"], minLength: 5 } },
+    ];
+    for (const fields of cases) {
+      const parsed = parseSchema({ fields });
+      const example = parseEnv(exampleFromSchema(parsed));
+      const report = validateEnv(example, parsed);
+      expect(report.issues.filter((issue) => issue.severity === "error")).toEqual([]);
     }
   });
 });

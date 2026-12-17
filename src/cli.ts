@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, writeFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync, statSync } from "node:fs";
 import { basename, resolve, relative } from "node:path";
 import { formatEnvValue, duplicateKeys, ownValue, parseEnv, setOwn } from "./parse.js";
 import { validateEnv, exampleFromSchema, typesFromSchema, type Issue } from "./schema.js";
 import { scanTextWithFingerprints, diffExample, isScannableFile, type FingerprintedLeak } from "./scan.js";
 import { applyBaseline, baselineFromLeaks, loadBaseline, type Baseline } from "./baseline.js";
 import { sarifFromLeaks } from "./sarif.js";
-import { isExcludedPath, isIgnoredPath, loadIgnoreRules, loadSchema, loadEnvEntries, readTextFile, walkScanFiles } from "./project.js";
+import { isExcludedPath, isIgnoredPath, loadIgnoreRules, loadSchema, loadEnvDocument, readTextFile, walkScanFiles } from "./project.js";
 import { changedScanFiles, historyScanFiles, stagedScanFiles } from "./git.js";
 import { loadWorkspace } from "./workspace.js";
 import { readStdin } from "./stdin.js";
@@ -41,14 +41,15 @@ Default env:    .env
 
 check:
   Reads --env, then fills missing schema keys from process.env unless
-  --strict-file is set. Unknown keys and duplicate assignments are
-  warnings unless --strict is set (then they fail the run). Empty values
-  fall back to the field default when one is declared. --fix appends
-  missing keys that have a default to the env file (creating it if
-  needed) before validating; only key names are reported. --json prints
-  a machine-readable report (issues and counts only, never values).
-  --github prints GitHub Actions annotations (::error / ::warning /
-  ::notice) with the env file and assignment line instead.
+  --strict-file is set. Unknown keys, duplicate assignments, and lines the
+  parser cannot read (reported by line number and reason, never content)
+  are warnings unless --strict is set (then they fail the run). Empty
+  values fall back to the field default when one is declared. --fix
+  appends missing keys that have a default to the env file (creating it
+  if needed) before validating; only key names are reported. --json
+  prints a machine-readable report (issues and counts only, never
+  values). --github prints GitHub Actions annotations (::error /
+  ::warning / ::notice) with the env file and assignment line instead.
 
 scan:
   Walks source-like files and reports AWS / GitHub / GitLab / OpenAI /
@@ -168,6 +169,22 @@ function writeOutput(cwd: string, out: string, content: string): void {
 }
 
 /**
+ * Whether two paths name the same file. Both sides are resolved first, and an
+ * existing symlink is followed, so `-o link-to-env` is caught too.
+ */
+function sameFile(a: string, b: string): boolean {
+  const left = resolve(a);
+  const right = resolve(b);
+  if (left === right) return true;
+  try {
+    return realpathSync(left) === realpathSync(right);
+  } catch {
+    // One side does not exist (yet): the resolved spelling is the best answer.
+    return false;
+  }
+}
+
+/**
  * Write generated content, print it for `-o -` (the init convention), or
  * verify it with `--check`. Returns the process exit code.
  */
@@ -226,7 +243,7 @@ interface CheckReport {
 
 function checkProject(cwd: string, options: CheckOptions): { report: CheckReport; fixedLine?: string } {
   const { schema } = loadSchema(cwd, options.schema);
-  const entries = loadEnvEntries(cwd, options.env);
+  const { entries, skipped } = loadEnvDocument(cwd, options.env);
   // Object.fromEntries defines own properties: a key named "__proto__" is kept.
   // A later assignment for the same key wins; duplicates are reported below.
   const fileEnv: Record<string, string> = Object.fromEntries(
@@ -291,9 +308,18 @@ function checkProject(cwd: string, options: CheckOptions): { report: CheckReport
     message: `duplicate assignment (${count} occurrences; the last one wins)`,
     severity: "warning",
   }));
+  // Lines the parser could not read are never silently dropped: a typo in a
+  // key name would otherwise just look like a missing variable.
+  const unreadable: Issue[] = skipped.map(({ line, reason }) => ({
+    key: `<line ${line}>`,
+    message: reason,
+    severity: "warning",
+    line,
+  }));
   const warnings = [
     ...result.issues.filter((issue) => issue.severity === "warning"),
     ...duplicates,
+    ...unreadable,
   ];
   const strictFailed = options.strict && warnings.length > 0;
   const report: CheckReport = {
@@ -303,6 +329,7 @@ function checkProject(cwd: string, options: CheckOptions): { report: CheckReport
     issues: [
       ...result.issues.map(withLine),
       ...duplicates.map(withLine),
+      ...unreadable,
       ...(strictFailed
         ? [{ key: "--strict", message: "warnings are not allowed", severity: "error" as const }]
         : []),
@@ -1028,12 +1055,21 @@ export function run(argv: string[], cwd = process.cwd()): number {
 
     if (cmd === "init") {
       const envName = flag("--env", ".env") as string;
-      if (!existsSync(resolve(cwd, envName))) {
+      const envPath = resolve(cwd, envName);
+      if (!existsSync(envPath)) {
         console.error(`missing ${envName}`);
         return 1;
       }
-      const source = readTextFile(resolve(cwd, envName), envName);
       const out = outFlag(flag) ?? "env.schema.json";
+      // The schema is inferred from this file; writing it back would replace
+      // the env file with JSON and lose every value it holds.
+      if (out !== "-" && sameFile(envPath, resolve(cwd, out))) {
+        console.error(
+          `refusing to overwrite the source env file ${envName} (choose another -o path)`,
+        );
+        return 1;
+      }
+      const source = readTextFile(envPath, envName);
       const content = `${JSON.stringify(schemaFromEnv(source, defaultSchemaName(cwd)), null, 2)}\n`;
       if (out === "-") {
         console.log(content.replace(/\n$/, ""));

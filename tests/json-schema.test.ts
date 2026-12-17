@@ -170,11 +170,55 @@ describe("standard JSON Schema import", () => {
   it("imports pattern for strings and ignores assertions envsentinel cannot enforce", () => {
     const schema = parseSchema({
       type: "object",
-      properties: { A: { type: "string", pattern: "^x+$", minLength: 2, maxLength: 8 } },
+      properties: {
+        A: { type: "string", pattern: "^x+$" },
+        PORT: { type: "integer", exclusiveMinimum: 0 },
+      },
     });
     expect(schema.fields.A).toMatchObject({ type: "string", pattern: "^x+$" });
     expect(validateEnv({ A: "xx" }, schema).ok).toBe(true);
     expect(validateEnv({ A: "y" }, schema).ok).toBe(false);
+    // exclusiveMinimum has no envsentinel equivalent and is not guessed.
+    expect(schema.fields.PORT.min).toBeUndefined();
+  });
+
+  it("imports minimum/maximum and minLength/maxLength where JSON Schema applies them", () => {
+    const schema = parseSchema({
+      type: "object",
+      properties: {
+        PORT: { type: "integer", minimum: 1, maximum: 65535 },
+        NAME: { type: "string", minLength: 2, maxLength: 4 },
+        URL: { type: "string", format: "uri", minLength: 10 },
+        MODE: { type: "string", enum: ["dev", "production"], minLength: 3 },
+        DEBUG: { type: "boolean", minLength: 2 },
+        CONFIG: { type: "object", minLength: 2 },
+      },
+    });
+    expect(schema.fields.PORT).toMatchObject({ min: 1, max: 65535 });
+    expect(schema.fields.NAME).toMatchObject({ minLength: 2, maxLength: 4 });
+    expect(schema.fields.URL).toMatchObject({ type: "url", minLength: 10 });
+    expect(schema.fields.MODE).toMatchObject({ type: "enum", minLength: 3 });
+    // JSON Schema applies length keywords to strings only.
+    expect(schema.fields.DEBUG.minLength).toBeUndefined();
+    expect(schema.fields.CONFIG.minLength).toBeUndefined();
+
+    expect(
+      validateEnv({ PORT: "80", NAME: "abc", URL: "https://example.com", MODE: "dev" }, schema).ok,
+    ).toBe(true);
+    expect(
+      validateEnv({ PORT: "0", NAME: "abc", URL: "https://example.com", MODE: "dev" }, schema).issues
+        .map((issue) => issue.message),
+    ).toContain("less than 1");
+    expect(validateEnv({ PORT: "80", NAME: "abc", URL: "https://a", MODE: "dev" }, schema).ok).toBe(false);
+  });
+
+  it("rejects a malformed imported bound", () => {
+    expect(() =>
+      parseSchema({ type: "object", properties: { A: { type: "number", minimum: "1" } } }),
+    ).toThrow(/"minimum" must be a finite number/);
+    expect(() =>
+      parseSchema({ type: "object", properties: { A: { type: "string", minLength: -1 } } }),
+    ).toThrow(/"minLength" must be a non-negative integer/);
   });
 
   it("does not apply pattern to non-string properties", () => {

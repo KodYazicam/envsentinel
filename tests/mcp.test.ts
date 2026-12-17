@@ -205,6 +205,26 @@ describe("envsentinel mcp tool edges", () => {
     expect(strict.issues.some((issue) => issue.key === "--strict")).toBe(true);
   });
 
+  it("reports unreadable env lines and escalates them under strict", () => {
+    const root = mkdtempSync(join(tmpdir(), "envsentinel-mcp-unreadable-"));
+    writeFileSync(join(root, "env.schema.json"), JSON.stringify({ fields: { A: { type: "string", required: false } } }));
+    writeFileSync(join(root, ".env"), "A=1\nKEY: value\n");
+
+    const result = validateEnvironment({ root });
+    expect(result.ok).toBe(true);
+    expect(result.issues).toContainEqual({
+      key: "<line 2>",
+      message: 'not an assignment (no "=")',
+      severity: "warning",
+      line: 2,
+    });
+    expect(result.issues).not.toContainEqual(expect.objectContaining({ message: expect.stringContaining("KEY: value") }));
+
+    const strict = validateEnvironment({ root, strict: true });
+    expect(strict.ok).toBe(false);
+    expect(strict.issues.some((issue) => issue.key === "--strict")).toBe(true);
+  });
+
   it("loads an explicit schema path", () => {
     const root = mkdtempSync(join(tmpdir(), "envsentinel-mcp-schema-"));
     writeFileSync(

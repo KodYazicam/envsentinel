@@ -115,7 +115,7 @@ envsentinel init --env .env.local -o env.schema.json
 envsentinel init -o -                             # print to stdout
 ```
 
-Types come from the values (`number`, `boolean`, `url`, `email`, `json`, otherwise `string`), keys that look secret get `"secret": true`, and comment lines directly above a key become its `description` (a comment block that contains a secret-shaped token, an assignment, or a URL with embedded credentials is dropped, so a commented-out credential cannot land in the committed schema). Values are **never** copied into the schema: an existing `.env` can hold production secrets while the schema is meant to be committed. An existing schema is only replaced with `--force`.
+Types come from the values (`number`, `boolean`, `url`, `email`, `json`, otherwise `string`), keys that look secret get `"secret": true`, and comment lines directly above a key become its `description` (a comment block that contains a secret-shaped token, an assignment, or a URL with embedded credentials is dropped, so a commented-out credential cannot land in the committed schema). Values are **never** copied into the schema: an existing `.env` can hold production secrets while the schema is meant to be committed. An existing schema is only replaced with `--force`, and the env file it reads is never a valid output path: `init --force -o .env` is refused (also through a symlink) instead of replacing the env file with JSON.
 
 ## MCP server for AI agents
 
@@ -172,7 +172,7 @@ The MCP command is optional: normal CLI and library use does not load the SDK. T
 | Type | Coercion | Example placeholder |
 | --- | --- | --- |
 | `string` | as-is | `change-me` when required or `secret`, otherwise empty |
-| `number` | `Number`, must be finite | `0` |
+| `number` | `Number`, must be finite (and within `min`/`max` when set) | `0`, clamped to `min`/`max` |
 | `boolean` | `true/false/1/0/yes/no/on/off` | `false` |
 | `url` | absolute URL with an allowed scheme (`https`, `postgres`, `redis`, `mysql`, `mongodb`, `amqp`, `sqlite`) | provider-aware: `postgres://…`, `https://api.github.com`, `https://project.supabase.co`, … |
 | `email` | simple `a@b.c` | `dev@example.com` |
@@ -188,8 +188,10 @@ Field flags:
 - `secret` — placeholder becomes `change-me`.
 - `description` — comment above the example line. `*/` in descriptions cannot break generated TS comments.
 - `pattern` — a regular expression the raw value must match, checked before type coercion (so it works for every field type). An invalid regex, or a `default` that does not match, is a schema error.
+- `min` / `max` — inclusive numeric bounds for `number` fields (rejected on any other type). A value outside them is an error, and a `default` must be inside them.
+- `minLength` / `maxLength` — bounds on the raw value string, like `pattern`, for textual fields (`string`, `url`, `email`, `enum`, `json`; rejected on `number` and `boolean`). Both are non-negative integers with `minLength` <= `maxLength`. A `maxLength` of `0` needs `required: false`, because an empty value counts as missing.
 
-Field metadata is validated when the schema loads: `required` and `secret` must be booleans, `default` and `description` must be strings, `values` is only allowed on `enum` fields, and enum values must be unique strings. Generated `.env.example` lines are escaped, so a newline in a name, description, default, or enum value cannot add an assignment.
+Field metadata is validated when the schema loads: `required` and `secret` must be booleans, `default` and `description` must be strings, `values` is only allowed on `enum` fields, enum values must be unique strings, `min`/`max` are finite numbers only on number fields, and `minLength`/`maxLength` are non-negative integers with `min` <= `max` and `minLength` <= `maxLength`. Generated `.env.example` lines are escaped, so a newline in a name, description, default, or enum value cannot add an assignment.
 
 ### JSON Schema import
 
@@ -219,11 +221,13 @@ A standard [JSON Schema](https://json-schema.org) (Draft 2020-12) is accepted an
 | `required: [...]` | `required: true` for those fields, `false` for the rest |
 | `default` | stringified (`3000`, `false`, `{"a":1}`) |
 | `pattern` | `pattern`, for string-typed properties (JSON Schema applies it to strings only) |
+| `minimum` / `maximum` | `min` / `max`, for number-typed properties |
+| `minLength` / `maxLength` | same name, for string-typed properties (and enum) |
 | `description` or `title` | field description |
 | `writeOnly: true` or `x-envsentinel.secret: true` | `secret` |
 | `$ref: "#/$defs/..."` (local pointer) | resolved before conversion; sibling keywords merge over the target |
 
-`type` arrays are accepted when at most one non-`null` type remains (`["string", "null"]`). Boolean property schemas are accepted too: `true` becomes an optional string field, while `false` (a property that can never have a value) is rejected. Local `$ref` pointers (`#/$defs/...`, `#/definitions/...`, including chained refs and escaped tokens) are resolved against the same document, with sibling keywords merged over the target; external references and cycles are clear errors. Structural keywords that would change which fields exist (`allOf`, `anyOf`, `oneOf`, `not`, `if`/`then`/`else`, `patternProperties`, ...) are rejected with a clear error. Other assertions (`minLength`, `minimum`, ...) are not enforced by envsentinel; use envsentinel's own schema language (which now supports `pattern`) if you need that validation.
+`type` arrays are accepted when at most one non-`null` type remains (`["string", "null"]`). Boolean property schemas are accepted too: `true` becomes an optional string field, while `false` (a property that can never have a value) is rejected. Local `$ref` pointers (`#/$defs/...`, `#/definitions/...`, including chained refs and escaped tokens) are resolved against the same document, with sibling keywords merged over the target; external references and cycles are clear errors. Structural keywords that would change which fields exist (`allOf`, `anyOf`, `oneOf`, `not`, `if`/`then`/`else`, `patternProperties`, ...) are rejected with a clear error. Other assertions (`exclusiveMinimum`, `multipleOf`, `minItems`, ...) are not enforced by envsentinel; use envsentinel's own schema language (which supports `pattern`, `min`/`max`, and `minLength`/`maxLength`) if you need that validation.
 
 ## CLI
 
@@ -317,7 +321,7 @@ envsentinel doctor --scan --json
 | Check | What it verifies |
 | --- | --- |
 | `schema` | The schema is discoverable and parses (error when missing or invalid) |
-| `env` | The env file exists and parses (warning when missing; duplicate assignments warn) |
+| `env` | The env file exists and parses (warning when missing; duplicate assignments and unreadable lines warn) |
 | `validate` | The env file validates against the schema, **file content only** (no `process.env` fill) |
 | `git` | For `.env*` files that are not examples: tracked by git is an error, not ignored is a warning, and not being in a repository is skipped |
 | `example` | `.env.example` exists and matches `envsentinel example` (warning when missing, error when stale) |
@@ -348,6 +352,7 @@ Exit codes:
 1. Parse `--env` (default `.env`). Quoted values and `export KEY=` are supported. `#` comments are ignored. A quoted value may span multiple lines (PEM keys, JSON blobs): the closing quote ends it, and lines inside are kept verbatim. Inside double quotes only `\n`, `\r`, `\t`, `\"`, `\'` and `\\` are decoded; any other backslash is kept as-is, so `"C:\Users\me"` stays a Windows path.
 2. Unless `--strict-file`, for keys **declared in the schema only**, fill gaps from `process.env` (CI-friendly). Extra OS env vars are **not** treated as unknown keys.
 3. Coerce + validate. Unknown keys that appear in the **file** are warnings, and so is a key assigned more than once (the last value wins) — or errors with `--strict`.
+4. A line that is neither blank, a comment, nor a readable assignment (`KEY: value`, `BAD-KEY=x`, `1BAD=x`, `=x`, stray prose) is a warning with its line number, so a typo cannot silently look like a missing variable. The line content is never echoed (a malformed line can hold a secret), only its number and a reason; `--strict` turns these into errors and `--json` / `--github` carry the line like any other issue.
 
 With `--fix`, missing keys that declare a `default` are appended to the env file before validation (the file is created when needed). Existing lines and keys are preserved, values are escaped, and only key names are printed. `--json` adds a `fixed` array of those names.
 

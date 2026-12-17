@@ -296,6 +296,44 @@ describe("duplicate assignments", () => {
   });
 });
 
+describe("unreadable env lines", () => {
+  it("warns on a line the parser cannot read, by number and reason", () => {
+    const dir = project({ fields: { A: { type: "string", required: false } } });
+    writeFileSync(join(dir, ".env"), "A=1\nKEY: value\nBAD-KEY=x\n");
+    const result = capture(() => run(["check", "--strict-file"], dir));
+    expect(result.code).toBe(0);
+    expect(result.err.join("\n")).toContain('warn   <line 2>: not an assignment (no "=")');
+    expect(result.err.join("\n")).toContain("warn   <line 3>: invalid variable name");
+    // The line content never reaches the report.
+    expect(result.err.join("\n")).not.toContain("KEY: value");
+  });
+
+  it("fails under --strict and appears in --json with its line", () => {
+    const dir = project({ fields: { A: { type: "string", required: false } } });
+    writeFileSync(join(dir, ".env"), "A=1\nKEY: value\n");
+    expect(capture(() => run(["check", "--strict", "--strict-file"], dir)).code).toBe(1);
+
+    const json = capture(() => run(["check", "--json", "--strict-file"], dir));
+    const report = JSON.parse(json.out.join("\n"));
+    expect(report.ok).toBe(true);
+    expect(report.issues).toContainEqual({
+      key: "<line 2>",
+      message: 'not an assignment (no "=")',
+      severity: "warning",
+      line: 2,
+    });
+  });
+
+  it("annotates the line in --github output", () => {
+    const dir = project({ fields: { A: { type: "string", required: false } } });
+    writeFileSync(join(dir, ".env"), "A=1\n=oops\n");
+    const result = capture(() => run(["check", "--github", "--strict-file"], dir));
+    expect(result.out.join("\n")).toContain(
+      '::warning file=.env,line=2,title=envsentinel::<line 2>: missing variable name before "="',
+    );
+  });
+});
+
 describe("cli command surface", () => {
   it("prints the version", () => {
     const result = capture(() => run(["--version"]));

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -211,6 +211,35 @@ describe("cli init", () => {
     const result = capture(() => run(["init"], dir));
     expect(result.code).toBe(1);
     expect(result.err.join("\n")).toContain("missing .env");
+  });
+
+  it("refuses to overwrite the env file it reads, even with --force", () => {
+    const dir = temp();
+    const env = "SECRET=keep-me\nPORT=3000\n";
+    writeFileSync(join(dir, ".env"), env);
+
+    for (const argv of [
+      ["init", "--force", "-o", ".env"],
+      ["init", "--force", "--out", "./.env"],
+      ["init", "--env", ".env", "-o", ".env"],
+    ]) {
+      const result = capture(() => run(argv, dir));
+      expect(result.code).toBe(1);
+      expect(result.err.join("\n")).toContain("refusing to overwrite the source env file .env");
+      expect(readFileSync(join(dir, ".env"), "utf8")).toBe(env);
+    }
+  });
+
+  it("refuses an output symlink that points at the env file", () => {
+    const dir = temp();
+    const env = "SECRET=keep-me\n";
+    writeFileSync(join(dir, ".env"), env);
+    symlinkSync(join(dir, ".env"), join(dir, "schema-link.json"));
+
+    const result = capture(() => run(["init", "--force", "-o", "schema-link.json"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("refusing to overwrite the source env file .env");
+    expect(readFileSync(join(dir, ".env"), "utf8")).toBe(env);
   });
 
   it("prefixes write errors with the output path", () => {
