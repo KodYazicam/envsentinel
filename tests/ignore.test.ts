@@ -70,6 +70,37 @@ describe("ignore file", () => {
     expect(isIgnoredPath(join(dir, "nested", "config.local.env"), rules)).toBe(false);
   });
 
+  it("matches ** across any number of path segments", () => {
+    const dir = temp("double-star");
+    writeIgnore(dir, ["**/fixtures", "apps/**/generated", "logs/**"]);
+    const rules = loadIgnoreRules(dir);
+    expect(isIgnoredPath(join(dir, "fixtures", "a.env"), rules)).toBe(true);
+    expect(isIgnoredPath(join(dir, "apps", "fixtures", "a.env"), rules)).toBe(true);
+    expect(isIgnoredPath(join(dir, "apps", "web", "fixtures", "deep", "a.env"), rules)).toBe(true);
+    expect(isIgnoredPath(join(dir, "apps", "api", "generated", "x.json"), rules)).toBe(true);
+    expect(isIgnoredPath(join(dir, "apps", "generated", "x.json"), rules)).toBe(true);
+    expect(isIgnoredPath(join(dir, "apps", "api", "src", "x.json"), rules)).toBe(false);
+    // A trailing ** covers the directory itself and everything below it.
+    expect(isIgnoredPath(join(dir, "logs"), rules)).toBe(true);
+    expect(isIgnoredPath(join(dir, "logs", "old", "x.log"), rules)).toBe(true);
+    // Still relative to the base: a pattern never reaches outside it.
+    expect(isIgnoredPath(join(dir, "..", "fixtures", "a.env"), rules)).toBe(false);
+    expect(isIgnoredPath(join(dir, "src", "fixtures.env"), rules)).toBe(false);
+  });
+
+  it("handles a standalone ** and deep paths without exponential backtracking", () => {
+    const dir = temp("star-star-all");
+    writeIgnore(dir, ["**"]);
+    const rules = loadIgnoreRules(dir);
+    expect(isIgnoredPath(join(dir, "a", "b", "c"), rules)).toBe(true);
+    // The base itself is never ignored.
+    expect(isIgnoredPath(dir, rules)).toBe(false);
+
+    writeIgnore(dir, ["**/**/**/**/**/**/x"]);
+    const deep = join(dir, ...Array.from({ length: 60 }, (_, index) => `d${index}`), "y");
+    expect(isIgnoredPath(deep, loadIgnoreRules(dir))).toBe(false);
+  });
+
   it("is shared by the CLI scan and the MCP scan_secrets tool", () => {
     const dir = temp("shared");
     mkdirSync(join(dir, "fixtures"));

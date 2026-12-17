@@ -110,9 +110,10 @@ function patternSegments(line: string): string[] {
  * Read `<base>/.envsentinelignore`, or undefined when the file is missing,
  * unreadable, or has no pattern. One pattern per line, relative to `base`;
  * blank lines and lines starting with `#` are ignored. `*` matches inside one
- * path segment, and a pattern matches a path when it matches its leading
- * segments, so a directory pattern ignores the whole subtree. There is no
- * negation: a skipped path is skipped.
+ * path segment and a `**` segment matches any number of segments, and a
+ * pattern matches a path when it matches its leading segments, so a directory
+ * pattern ignores the whole subtree. There is no negation: a skipped path is
+ * skipped.
  */
 export function loadIgnoreRules(base: string): IgnoreRules | undefined {
   const dir = resolve(base);
@@ -127,6 +128,30 @@ export function loadIgnoreRules(base: string): IgnoreRules | undefined {
   return patterns.length > 0 ? { base: dir, patterns } : undefined;
 }
 
+/**
+ * Whether a pattern matches the leading segments of a path. `**` matches zero
+ * or more segments; every other segment goes through the single-segment
+ * matcher. The visited set keeps a path with many `**` from going exponential.
+ */
+function matchesPattern(parts: string[], segments: string[]): boolean {
+  const seen = new Set<string>();
+  const walk = (pi: number, si: number): boolean => {
+    if (pi === parts.length) return true;
+    const state = `${pi}:${si}`;
+    if (seen.has(state)) return false;
+    seen.add(state);
+    if (parts[pi] === "**") {
+      for (let skip = 0; si + skip <= segments.length; skip += 1) {
+        if (walk(pi + 1, si + skip)) return true;
+      }
+      return false;
+    }
+    if (si >= segments.length) return false;
+    return matchesSegment(parts[pi], segments[si]) && walk(pi + 1, si + 1);
+  };
+  return walk(0, 0);
+}
+
 /** Whether an ignore pattern matches a path or one of its parent directories. */
 export function isIgnoredPath(file: string, rules: IgnoreRules | undefined): boolean {
   if (!rules) return false;
@@ -134,11 +159,7 @@ export function isIgnoredPath(file: string, rules: IgnoreRules | undefined): boo
   // "" is the base itself; a path outside the base is not addressed by its file.
   if (!rel || rel.startsWith("..") || isAbsolute(rel)) return false;
   const segments = rel.replaceAll("\\", "/").split("/");
-  return rules.patterns.some(
-    (parts) =>
-      parts.length <= segments.length &&
-      parts.every((part, index) => matchesSegment(part, segments[index])),
-  );
+  return rules.patterns.some((parts) => matchesPattern(parts, segments));
 }
 
 export function walkScanFiles(dir: string, acc: string[] = []): string[] {
