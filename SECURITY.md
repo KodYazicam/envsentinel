@@ -4,7 +4,7 @@ envsentinel reads `.env` files and source on the local machine. It never uploads
 
 ## What `scan` is
 
-`scan` is a **linter**, not a secret-management product. It looks for well-known token shapes (AWS, GitHub, GitLab, OpenAI, OpenRouter, Anthropic, Groq, Perplexity, Stripe, Slack, Google, Telegram, npm, Hugging Face, DigitalOcean, SendGrid, Shopify, Square, Linear, Supabase, Pulumi, New Relic, Postman, Notion, Airtable, Sentry, Sonar, Databricks, Replicate, Mailchimp, Brevo, PlanetScale, Docker Hub, RubyGems, PyPI, Twilio, Plaid, Firebase, xAI, Vault, Mapbox, age, Discord bot tokens, PEM). It will miss entropy-only secrets unless you opt in to the heuristic (`--entropy`), and it will miss custom formats. Do not treat a green `scan` as “no secrets in git.”
+`scan` is a **linter**, not a secret-management product. It looks for well-known token shapes (AWS, GitHub, GitLab, OpenAI, OpenRouter, Anthropic, Groq, Perplexity, Stripe, Slack, Google, Telegram, npm, Hugging Face, DigitalOcean, SendGrid, Shopify, Square, Linear, Supabase, Pulumi, New Relic, Postman, Notion, Airtable, Sentry, Sonar, Databricks, Replicate, Mailchimp, Brevo, PlanetScale, Docker Hub, RubyGems, PyPI, Twilio, Plaid, Firebase, xAI, Vault, Mapbox, Grafana, Doppler, Terraform Cloud, age, Discord bot tokens, PEM). It will miss entropy-only secrets unless you opt in to the heuristic (`--entropy`), and it will miss custom formats. Do not treat a green `scan` as “no secrets in git.”
 
 `scan` prints **file:line, kind, and the variable name when it can infer one**. It never prints the secret value.
 

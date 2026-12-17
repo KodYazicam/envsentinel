@@ -39,7 +39,7 @@ const SECRET_VALUE = [
   { kind: "xai-key", regex: /\bxai-[A-Za-z0-9]{60,}\b/g },
   { kind: "stripe-key", regex: /\b(?:sk|rk)_live_[A-Za-z0-9]{16,}\b/g },
   { kind: "stripe-webhook", regex: /\bwhsec_[A-Za-z0-9]{16,}\b/g },
-  { kind: "private-key", regex: /-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----/g },
+  { kind: "private-key", regex: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/g },
   { kind: "age-secret-key", regex: /\bAGE-SECRET-KEY-1[0-9A-Z]{58}\b/g },
   { kind: "slack-token", regex: /\bxox[abceprsd]-[A-Za-z0-9-]{10,}\b/g },
   { kind: "slack-webhook", regex: /\bhttps:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9/_-]{10,}\b/g },
@@ -80,6 +80,9 @@ const SECRET_VALUE = [
   { kind: "slack-app-token", regex: /\bxapp-\d-[A-Z0-9]+-\d+-[A-Za-z0-9]{20,}\b/g },
   { kind: "vault-token", regex: /\bhv[rsb]\.[A-Za-z0-9_-]{24,}\b/g },
   { kind: "mapbox-secret-token", regex: /\bsk\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b/g },
+  { kind: "grafana-token", regex: /\bglsa_[A-Za-z0-9]{32}_[a-f0-9]{8}\b/g },
+  { kind: "doppler-token", regex: /\bdp\.(?:pt|st|scim)\.[A-Za-z0-9]{40,}\b/g },
+  { kind: "terraform-cloud-token", regex: /\b[A-Za-z0-9]{14}\.atlasv1\.[A-Za-z0-9]{60,}\b/g },
 ];
 
 const SKIP_SCAN =

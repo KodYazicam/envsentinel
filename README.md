@@ -20,7 +20,7 @@
 `envsentinel` is the missing linter for environment variables. Point it at `env.schema.json` and it will:
 
 - **check** — coerce and validate `.env`, optionally filling gaps from `process.env`
-- **scan** — find AWS / GitHub / GitLab / OpenAI / OpenRouter / Anthropic / Groq / Perplexity / Stripe / Slack / Discord / Google / Telegram / npm / Hugging Face / DigitalOcean / SendGrid / Shopify / Square / Linear / Supabase / Pulumi / New Relic / Postman / Notion / Airtable / Sentry / Sonar / Databricks / Replicate / Mailchimp / Brevo / PlanetScale / Docker Hub / RubyGems / PyPI / Twilio / Plaid / Firebase / xAI / Vault / Mapbox / age / PEM secrets (skips `.env.example` and lockfiles)
+- **scan** — find AWS / GitHub / GitLab / OpenAI / OpenRouter / Anthropic / Groq / Perplexity / Stripe / Slack / Discord / Google / Telegram / npm / Hugging Face / DigitalOcean / SendGrid / Shopify / Square / Linear / Supabase / Pulumi / New Relic / Postman / Notion / Airtable / Sentry / Sonar / Databricks / Replicate / Mailchimp / Brevo / PlanetScale / Docker Hub / RubyGems / PyPI / Twilio / Plaid / Firebase / xAI / Vault / Mapbox / Grafana / Doppler / Terraform Cloud / age / PEM secrets (skips `.env.example` and lockfiles)
 - **example** — generate `.env.example` (postgres URLs get `postgres://…`, not `https://example.com`)
 - **types** — generate `env.d.ts` (`Env` plus `ProcessEnv` string fields)
 - **diff** — compare `.env` against `.env.example` (the classic “works on my machine” bug)

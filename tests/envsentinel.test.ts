@@ -405,6 +405,12 @@ describe("secret pattern fixtures", () => {
     { kind: "vault-token", value: parts("hvs.", "a".repeat(24)) },
     { kind: "vault-token", value: parts("hvb.", "a".repeat(91)) },
     { kind: "mapbox-secret-token", value: parts("sk.", "a".repeat(20), ".", "b".repeat(20)) },
+    { kind: "private-key", value: parts("-----BEGIN ", "PGP PRIVATE KEY BLOCK", "-----") },
+    { kind: "private-key", value: parts("-----BEGIN ", "SSH2 ENCRYPTED PRIVATE KEY", "-----") },
+    { kind: "grafana-token", value: parts("glsa_", "a".repeat(32), "_", "b".repeat(8)) },
+    { kind: "doppler-token", value: parts("dp.pt.", "a".repeat(43)) },
+    { kind: "doppler-token", value: parts("dp.st.", "a".repeat(43)) },
+    { kind: "terraform-cloud-token", value: parts("a".repeat(14), ".atlasv1.", "b".repeat(60)) },
   ];
 
   const negativeFixtures: Array<{ kind: string; value: string }> = [
@@ -470,6 +476,10 @@ describe("secret pattern fixtures", () => {
     { kind: "slack-app-token", value: parts("xapp-", "1-", "A1234567890-1234567890123-", "short") },
     { kind: "vault-token", value: parts("hvs.", "a".repeat(23)) },
     { kind: "mapbox-secret-token", value: parts("pk.", "a".repeat(20), ".", "b".repeat(20)) },
+    { kind: "private-key", value: parts("-----BEGIN ", "PGP PUBLIC KEY BLOCK", "-----") },
+    { kind: "grafana-token", value: parts("glsa_", "a".repeat(31), "_", "b".repeat(8)) },
+    { kind: "doppler-token", value: parts("dp.xx.", "a".repeat(43)) },
+    { kind: "terraform-cloud-token", value: parts("a".repeat(13), ".atlasv1.", "b".repeat(60)) },
   ];
 
   it.each(positiveFixtures)("detects $kind", ({ kind, value }) => {
