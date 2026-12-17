@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
-import { parseEnv, parseEnvEntries, duplicateKeys, stringifyEnv } from "../src/parse.js";
+import { parseEnv, parseEnvDocument, parseEnvEntries, duplicateKeys, stringifyEnv } from "../src/parse.js";
 import { walkScanFiles } from "../src/project.js";
 import { validateEnv, typesFromSchema, exampleFromSchema, parseSchema, type EnvSchema } from "../src/schema.js";
 import { scanText, diffExample } from "../src/scan.js";
@@ -113,6 +113,36 @@ BAD
     // The trailing backslash escapes nothing, but the quote never closes, so
     // the raw value (including the opening quote) is kept.
     expect(parseEnv('A="abc\\')).toEqual({ A: '"abc\\' });
+  });
+
+  it("reports unreadable lines by number and reason, never by content", () => {
+    const source = [
+      "# comment",
+      "GOOD=1",
+      "KEY: value",
+      "BAD-KEY=x",
+      "1BAD=x",
+      "=x",
+      "just some text",
+      'MULTI="line1',
+      "not an assignment inside the quote",
+      'line3"',
+      "AFTER=2",
+    ].join("\n");
+    const document = parseEnvDocument(source);
+    expect(document.entries.map((entry) => entry.key)).toEqual(["GOOD", "MULTI", "AFTER"]);
+    expect(document.skipped).toEqual([
+      { line: 3, reason: 'not an assignment (no "=")' },
+      { line: 4, reason: "invalid variable name" },
+      { line: 5, reason: "invalid variable name" },
+      { line: 6, reason: 'missing variable name before "="' },
+      { line: 7, reason: 'not an assignment (no "=")' },
+    ]);
+    // The line content is never part of the report.
+    const reported = JSON.stringify(document.skipped);
+    for (const content of ["KEY: value", "BAD-KEY", "1BAD", "just some text"]) {
+      expect(reported).not.toContain(content);
+    }
   });
 
   it("strips a leading UTF-8 BOM instead of losing the first key", () => {

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { duplicateKeys, ownValue, parseEnv, setOwn } from "./parse.js";
-import { isExcludedPath, isIgnoredPath, loadIgnoreRules, loadEnvEntries, loadSchema, readTextFile, walkScanFiles } from "./project.js";
+import { isExcludedPath, isIgnoredPath, loadIgnoreRules, loadEnvDocument, loadSchema, readTextFile, walkScanFiles } from "./project.js";
 import {
   exampleFromSchema,
   typesFromSchema,
@@ -101,7 +101,7 @@ export function validateEnvironment(input: ValidateEnvInput = {}): ValidateEnvOu
   const root = resolve(input.root ?? process.cwd());
   const loaded = loadSchema(root, input.schema);
   const envName = input.env ?? ".env";
-  const entries = loadEnvEntries(root, envName);
+  const { entries, skipped } = loadEnvDocument(root, envName);
   // Object.fromEntries defines own properties: a key named "__proto__" is kept.
   const fileEnv: Record<string, string> = Object.fromEntries(
     entries.map((entry) => [entry.key, entry.value]),
@@ -122,18 +122,28 @@ export function validateEnvironment(input: ValidateEnvInput = {}): ValidateEnvOu
     message: `duplicate assignment (${count} occurrences; the last one wins)`,
     severity: "warning",
   }));
+  // Same as the CLI: a line the parser cannot read is a warning, never a
+  // silent drop. The content is not echoed, only the line number and reason.
+  const unreadable: Issue[] = skipped.map(({ line, reason }) => ({
+    key: `<line ${line}>`,
+    message: reason,
+    severity: "warning",
+    line,
+  }));
   const warnings = [
     ...result.issues.filter((issue) => issue.severity === "warning"),
     ...duplicates,
+    ...unreadable,
   ];
   const strictFailed = (input.strict ?? false) && warnings.length > 0;
   const issues: Issue[] = strictFailed
     ? [
         ...result.issues,
         ...duplicates,
+        ...unreadable,
         { key: "--strict", message: "warnings are not allowed", severity: "error" },
       ]
-    : [...result.issues, ...duplicates];
+    : [...result.issues, ...duplicates, ...unreadable];
 
   return {
     ok: result.ok && !strictFailed,

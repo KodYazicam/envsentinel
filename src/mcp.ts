@@ -48,7 +48,7 @@ export function createMcpServer(): McpServer {
     {
       title: "Validate environment file",
       description:
-        "Validate a local .env file against env.schema.json. Returns issue metadata and counts, never variable values. " +
+        "Validate a local .env file against env.schema.json. Returns issue metadata and counts, never variable values. Lines that are not a readable assignment are reported by line number and reason. " +
         "Use this after generating or editing .env, config, or deployment docs. By default, missing keys are not filled from the server process environment; set strictFile=false to match the CLI. " +
         "Runs locally; no network access.",
       inputSchema: z.object({
@@ -71,6 +71,7 @@ export function createMcpServer(): McpServer {
             key: z.string(),
             message: z.string(),
             severity: z.enum(["error", "warning"]),
+            line: z.number().int().optional(),
           }),
         ),
       }),

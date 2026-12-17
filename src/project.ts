@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { matchesSegment } from "./glob.js";
-import { parseEnvEntries, type EnvEntry, type EnvMap } from "./parse.js";
+import { parseEnvDocument, type EnvDocument, type EnvEntry, type EnvMap } from "./parse.js";
 import { parseSchema, type EnvSchema } from "./schema.js";
 import { isScannableFile, shouldSkipDir } from "./scan.js";
 
@@ -57,15 +57,23 @@ export function loadSchema(cwd: string, explicit?: string): LoadedSchema {
 }
 
 export function loadEnvEntries(cwd: string, name: string): EnvEntry[] {
+  return loadEnvDocument(cwd, name).entries;
+}
+
+/**
+ * Read an env file with its diagnostics: the assignments plus the lines that
+ * are neither blank, a comment, nor a readable assignment.
+ */
+export function loadEnvDocument(cwd: string, name: string): EnvDocument {
   const path = resolve(cwd, name);
-  if (!existsSync(path)) return [];
+  if (!existsSync(path)) return { entries: [], skipped: [] };
   let content: string;
   try {
     content = readFileSync(path, "utf8");
   } catch (error) {
     throw new Error(`${name}: cannot read env file (${(error as Error).message})`);
   }
-  return parseEnvEntries(content);
+  return parseEnvDocument(content);
 }
 
 export function loadEnvFile(cwd: string, name: string): EnvMap {

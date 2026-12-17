@@ -1,4 +1,4 @@
-export { parseEnv, parseEnvEntries, duplicateKeys, stringifyEnv, type EnvMap, type EnvEntry } from "./parse.js";
+export { parseEnv, parseEnvDocument, parseEnvEntries, duplicateKeys, stringifyEnv, type EnvMap, type EnvEntry, type EnvDocument, type EnvLineIssue } from "./parse.js";
 export {
   validateEnv,
   coerce,
