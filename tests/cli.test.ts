@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -533,6 +533,38 @@ describe("cli command surface", () => {
     expect(result.code).toBe(1);
     expect(result.err.join("\n")).toContain("missing/dir/.env.example: cannot write file");
     expect(result.err.join("\n")).not.toMatch(/^ENOENT/m);
+  });
+
+  it("refuses to write generated output over an env file", () => {
+    const dir = project({ fields: { PORT: { type: "number", default: "3000" } } });
+    const env = "SECRET=keep-me\n";
+    writeFileSync(join(dir, ".env"), env);
+
+    const example = capture(() => run(["example", "-o", ".env"], dir));
+    expect(example.code).toBe(1);
+    expect(example.err.join("\n")).toContain("refusing to overwrite the env file .env");
+    expect(readFileSync(join(dir, ".env"), "utf8")).toBe(env);
+
+    const types = capture(() => run(["types", "-o", ".env.local"], dir));
+    expect(types.code).toBe(1);
+    expect(existsSync(join(dir, ".env.local"))).toBe(false);
+
+    const baseline = capture(() => run(["scan", "--write-baseline", ".env"], dir));
+    expect(baseline.code).toBe(1);
+    expect(baseline.err.join("\n")).toContain("refusing to overwrite the env file .env");
+    expect(readFileSync(join(dir, ".env"), "utf8")).toBe(env);
+  });
+
+  it("refuses an output symlink that resolves to an env file", () => {
+    const dir = project({ fields: {} });
+    const env = "SECRET=keep-me\n";
+    writeFileSync(join(dir, ".env"), env);
+    symlinkSync(join(dir, ".env"), join(dir, "output.txt"));
+
+    const result = capture(() => run(["example", "-o", "output.txt"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("refusing to overwrite the env file output.txt");
+    expect(readFileSync(join(dir, ".env"), "utf8")).toBe(env);
   });
 
   it("fills missing schema keys from process.env", () => {
