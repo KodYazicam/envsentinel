@@ -29,7 +29,7 @@ Usage:
   envsentinel types [--schema file] [-o env.d.ts] [--check] [--workspace]
   envsentinel diff [--example .env.example] [--env .env] [--json] [--workspace]
   envsentinel init [--env .env] [-o env.schema.json] [--force]
-  envsentinel doctor [--schema file] [--env file] [--example file] [--types file] [--json] [--scan] [--strict] [--workspace]
+  envsentinel doctor [--schema file] [--env file] [--example file] [--types file] [--json | --github] [--scan] [--strict] [--workspace]
   envsentinel mcp
 
 MCP:
@@ -119,7 +119,8 @@ doctor:
   --scan also scans the tree for leaked secrets (the skip list and
   .envsentinelignore apply). Warnings do not fail the run unless
   --strict is set. --json prints one object ({ ok, checks }) with no
-  env values.
+  env values; --github prints one Actions annotation per failing check
+  instead.
 
 License: Apache-2.0.
 https://github.com/KodYazicam/envsentinel
@@ -369,6 +370,23 @@ function uniqueLeaks(leaks: FingerprintedLeak[]): FingerprintedLeak[] {
  * same split as printCheck), with indented hints under the check they belong
  * to and a final summary.
  */
+/**
+ * `doctor --github`: one workflow command per failing check, so the hints show
+ * up on the pull request instead of a log nobody reads. Values are never part
+ * of a check message, so nothing secret can reach an annotation.
+ */
+function printDoctorAnnotations(report: DoctorReport, label?: string): void {
+  const scope = label ? `${label}: ` : "";
+  for (const check of report.checks) {
+    if (check.status !== "error" && check.status !== "warn") continue;
+    const level = check.status === "error" ? "error" : "warning";
+    const details = check.details?.length ? `\n${check.details.join("\n")}` : "";
+    console.log(
+      `::${level} title=envsentinel (${check.id})::${escapeAnnotation(`${scope}${check.message}${details}`)}`,
+    );
+  }
+}
+
 function printDoctor(report: DoctorReport): void {
   const width = Math.max(4, ...report.checks.map((check) => check.id.length));
   const indent = " ".repeat(10 + width);
@@ -520,7 +538,7 @@ function runWorkspaceDiff(cwd: string, exampleName: string, envName: string, jso
   return failed ? 1 : 0;
 }
 
-function runWorkspaceDoctor(cwd: string, options: DoctorOptions, json: boolean): number {
+function runWorkspaceDoctor(cwd: string, options: DoctorOptions, format: CheckFormat): number {
   const workspace = loadWorkspace(cwd);
   const packages: Array<Record<string, unknown>> = [];
   let failed = false;
@@ -528,14 +546,16 @@ function runWorkspaceDoctor(cwd: string, options: DoctorOptions, json: boolean):
     const label = relative(cwd, pkg) || ".";
     const report = runDoctor(pkg, options);
     if (!report.ok) failed = true;
-    if (json) {
+    if (format === "json") {
       packages.push({ package: label, ...report });
+    } else if (format === "github") {
+      printDoctorAnnotations(report, label);
     } else {
       console.log(`# ${label}`);
       printDoctor(report);
     }
   }
-  if (json) console.log(JSON.stringify({ ok: !failed, packages }, null, 2));
+  if (format === "json") console.log(JSON.stringify({ ok: !failed, packages }, null, 2));
   return failed ? 1 : 0;
 }
 
@@ -568,7 +588,7 @@ const COMMAND_FLAGS: Record<string, FlagSpec> = {
   init: { values: ["--env", "-o", "--out"], booleans: ["--force"] },
   doctor: {
     values: ["--schema", "--env", "--example", "--types"],
-    booleans: ["--json", "--scan", "--strict", "--workspace"],
+    booleans: ["--json", "--github", "--scan", "--strict", "--workspace"],
   },
 };
 
@@ -708,7 +728,7 @@ export function run(argv: string[], cwd = process.cwd()): number {
       throw new Error(`unexpected argument: ${parsed.positionals[0]}`);
     }
 
-    if (cmd === "check" && has("--json") && has("--github")) {
+    if ((cmd === "check" || cmd === "doctor") && has("--json") && has("--github")) {
       throw new Error("choose one of --json or --github");
     }
 
@@ -734,7 +754,8 @@ export function run(argv: string[], cwd = process.cwd()): number {
         return runWorkspaceCommand(cwd, argvFromParsed(cmd, parsed, "--workspace"));
       }
       if (cmd === "doctor") {
-        return runWorkspaceDoctor(cwd, doctorOptions(flag, has), has("--json"));
+        const format: CheckFormat = has("--json") ? "json" : has("--github") ? "github" : "human";
+        return runWorkspaceDoctor(cwd, doctorOptions(flag, has), format);
       }
       throw new Error(`--workspace is not supported for ${cmd}`);
     }
@@ -1036,6 +1057,7 @@ export function run(argv: string[], cwd = process.cwd()): number {
     if (cmd === "doctor") {
       const report = runDoctor(cwd, doctorOptions(flag, has));
       if (has("--json")) console.log(JSON.stringify(report, null, 2));
+      else if (has("--github")) printDoctorAnnotations(report);
       else printDoctor(report);
       return report.ok ? 0 : 1;
     }

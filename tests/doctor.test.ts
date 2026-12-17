@@ -251,6 +251,32 @@ describe("doctor CLI", () => {
     expect(result.err.join("\n")).toContain("error  1 error");
   });
 
+  it("prints GitHub annotations for failures and warnings with --github", () => {
+    const dir = temp("github");
+    writeSchema(dir);
+    writeFileSync(join(dir, ".env"), "DATABASE_URL=not-a-url\n");
+    const result = capture(() => run(["doctor", "--github"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err).toEqual([]);
+    expect(result.out.join("\n")).toContain("::error title=envsentinel (validate)::");
+    expect(result.out.join("\n")).toContain("DATABASE_URL: not a url");
+    // The annotation carries no env value.
+    expect(result.out.join("\n")).not.toContain("not-a-url");
+
+    const warnDir = temp("github-warn");
+    writeSchema(warnDir);
+    writeGenerated(warnDir);
+    const warned = capture(() => run(["doctor", "--github"], warnDir));
+    expect(warned.code).toBe(0);
+    expect(warned.out.join("\n")).toContain("::warning title=envsentinel (env)::missing .env");
+  });
+
+  it("rejects --json together with --github", () => {
+    const result = capture(() => run(["doctor", "--json", "--github"], healthyProject()));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("choose one of --json or --github");
+  });
+
   it("reports a healthy project on stdout and exits 0", () => {
     const dir = healthyProject();
     const result = capture(() => run(["doctor"], dir));
@@ -325,6 +351,17 @@ describe("doctor --workspace", () => {
     expect(report.packages[0].ok).toBe(true);
     expect(report.packages[1].ok).toBe(false);
     expect(report.packages[1].checks.some((entry) => entry.id === "validate")).toBe(true);
+  });
+
+  it("prefixes GitHub annotations with the package path", () => {
+    const root = monorepo();
+    writeFileSync(join(root, "apps", "web", ".env"), "DATABASE_URL=not-a-url\n");
+    const result = capture(() => run(["doctor", "--workspace", "--github"], root));
+    expect(result.code).toBe(1);
+    expect(result.out.join("\n")).toContain(
+      "::error title=envsentinel (validate)::apps/web: 1 error",
+    );
+    expect(result.out.join("\n")).not.toContain("# apps");
   });
 
   it("fails without a workspace file", () => {
