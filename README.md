@@ -234,7 +234,7 @@ envsentinel example [--schema file] [-o | --out .env.example] [--check]
 envsentinel types [--schema file] [-o | --out env.d.ts] [--check]
 envsentinel diff [--example .env.example] [--env .env] [--json] [--workspace]
 envsentinel init [--env .env] [-o env.schema.json] [--force]
-envsentinel doctor [--schema file] [--env file] [--example file] [--types file] [--json] [--scan] [--strict]
+envsentinel doctor [--schema file] [--env file] [--example file] [--types file] [--json | --github] [--scan] [--strict]
 envsentinel mcp
 envsentinel --help
 envsentinel --version
@@ -249,7 +249,7 @@ Default env file: `.env`.
 | `--strict-file` | Do not fill missing schema keys from `process.env` |
 | `--fix` | `check` appends missing keys that have a `default` to the env file (created if absent), then validates. Only key names are reported |
 | `--json` | `check` / `scan` / `diff` / `doctor` print one machine-readable JSON object instead of the human report |
-| `--github` | `check` prints GitHub Actions annotations (`::error` / `::warning`, `::notice` for `--fix`ed keys) with the env file and assignment line; `scan` prints one `::error` per leak with file, line, kind, and variable name. Cannot be combined with `--json` (or `--sarif` for `scan`) |
+| `--github` | `check` prints GitHub Actions annotations (`::error` / `::warning`, `::notice` for `--fix`ed keys) with the env file and assignment line; `scan` prints one `::error` per leak with file, line, kind, and variable name; `doctor` prints one `::error` / `::warning` per failing check (with its hints). Cannot be combined with `--json` (or `--sarif` for `scan`) |
 | `--sarif` | `scan` prints a SARIF 2.1.0 log instead (for GitHub code scanning); cannot be combined with `--json` |
 | `--exclude` | `scan` skips a file or directory (resolved from the current directory); repeat the flag for more paths |
 | `--staged` | `scan` reads the content staged in git (the index) instead of the working tree, for a pre-commit hook; cannot be combined with a target |
@@ -324,7 +324,7 @@ envsentinel doctor --scan --json
 | `types` | `env.d.ts` matches `envsentinel types` **when it exists** (skipped otherwise) |
 | `scan` | Only with `--scan`: the tree has no leaked secrets |
 
-`--schema`, `--env`, `--example`, and `--types` change which files are inspected. Warnings do not fail the run unless `--strict` is set. With `--workspace` it runs in every package of `envsentinel.workspace.json` (options resolve per package, like the other workspace commands) and `--json` prints one aggregate `{ ok, packages }` object instead of one report per package. `--json` prints one object (`{ ok, checks }`, each check with `id`, `status`, `message`, and optional `details`) and never an env value:
+`--schema`, `--env`, `--example`, and `--types` change which files are inspected. Warnings do not fail the run unless `--strict` is set. With `--workspace` it runs in every package of `envsentinel.workspace.json` (options resolve per package, like the other workspace commands) and `--json` prints one aggregate `{ ok, packages }` object instead of one report per package. `--json` prints one object (`{ ok, checks }`, each check with `id`, `status`, `message`, and optional `details`) and never an env value; `--github` prints one Actions annotation per failing check instead, so `doctor` can annotate a pull request in CI:
 
 ```json
 { "ok": false,
