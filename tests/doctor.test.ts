@@ -136,6 +136,17 @@ describe("doctor checks", () => {
     expect(validate?.details?.[0]).toContain("duplicate assignment (2 occurrences");
   });
 
+  it("warns about unreadable env lines by number and reason", () => {
+    const dir = temp("unreadable");
+    writeSchema(dir);
+    writeFileSync(join(dir, ".env"), "DATABASE_URL=postgres://a/b\nKEY: value\n");
+    const env = check(runDoctor(dir), "env");
+    expect(env?.status).toBe("warn");
+    expect(env?.message).toContain("1 unreadable line");
+    expect(env?.details).toEqual(['line 2: not an assignment (no "=")']);
+    expect(JSON.stringify(env)).not.toContain("KEY: value");
+  });
+
   it("warns when the example is missing and fails when it is stale", () => {
     const missingDir = temp("example-missing");
     writeSchema(missingDir);

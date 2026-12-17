@@ -317,7 +317,7 @@ envsentinel doctor --scan --json
 | Check | What it verifies |
 | --- | --- |
 | `schema` | The schema is discoverable and parses (error when missing or invalid) |
-| `env` | The env file exists and parses (warning when missing; duplicate assignments warn) |
+| `env` | The env file exists and parses (warning when missing; duplicate assignments and unreadable lines warn) |
 | `validate` | The env file validates against the schema, **file content only** (no `process.env` fill) |
 | `git` | For `.env*` files that are not examples: tracked by git is an error, not ignored is a warning, and not being in a repository is skipped |
 | `example` | `.env.example` exists and matches `envsentinel example` (warning when missing, error when stale) |
@@ -348,6 +348,7 @@ Exit codes:
 1. Parse `--env` (default `.env`). Quoted values and `export KEY=` are supported. `#` comments are ignored. A quoted value may span multiple lines (PEM keys, JSON blobs): the closing quote ends it, and lines inside are kept verbatim. Inside double quotes only `\n`, `\r`, `\t`, `\"`, `\'` and `\\` are decoded; any other backslash is kept as-is, so `"C:\Users\me"` stays a Windows path.
 2. Unless `--strict-file`, for keys **declared in the schema only**, fill gaps from `process.env` (CI-friendly). Extra OS env vars are **not** treated as unknown keys.
 3. Coerce + validate. Unknown keys that appear in the **file** are warnings, and so is a key assigned more than once (the last value wins) — or errors with `--strict`.
+4. A line that is neither blank, a comment, nor a readable assignment (`KEY: value`, `BAD-KEY=x`, `1BAD=x`, `=x`, stray prose) is a warning with its line number, so a typo cannot silently look like a missing variable. The line content is never echoed (a malformed line can hold a secret), only its number and a reason; `--strict` turns these into errors and `--json` / `--github` carry the line like any other issue.
 
 With `--fix`, missing keys that declare a `default` are appended to the env file before validation (the file is created when needed). Existing lines and keys are preserved, values are escaped, and only key names are printed. `--json` adds a `fixed` array of those names.
 

@@ -4,7 +4,7 @@ import { duplicateKeys, type EnvEntry } from "./parse.js";
 import { gitFileState } from "./git.js";
 import {
   isIgnoredPath,
-  loadEnvEntries,
+  loadEnvDocument,
   loadIgnoreRules,
   loadSchema,
   walkScanFiles,
@@ -100,9 +100,17 @@ function checkEnvFile(
     };
   }
   try {
-    const entries = loadEnvEntries(cwd, envName);
+    const { entries, skipped } = loadEnvDocument(cwd, envName);
+    const details = skipped.map(({ line, reason }) => `line ${line}: ${reason}`);
     return {
-      check: { id: "env", status: "ok", message: `${envName} (${count(entries.length, "entry", "entries")})` },
+      check: {
+        id: "env",
+        status: details.length > 0 ? "warn" : "ok",
+        message: `${envName} (${count(entries.length, "entry", "entries")}${
+          details.length > 0 ? `, ${count(details.length, "unreadable line")}` : ""
+        })`,
+        ...(details.length > 0 ? { details } : {}),
+      },
       entries,
     };
   } catch (error) {
