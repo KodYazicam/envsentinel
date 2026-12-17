@@ -11,7 +11,7 @@ import { changedScanFiles, stagedScanFiles } from "./git.js";
 import { loadWorkspace } from "./workspace.js";
 import { readStdin } from "./stdin.js";
 import { defaultSchemaName, schemaFromEnv } from "./init.js";
-import { runDoctor, type DoctorReport } from "./doctor.js";
+import { runDoctor, type DoctorOptions, type DoctorReport } from "./doctor.js";
 import { invokedDirectly } from "./main.js";
 import { packageVersion } from "./version.js";
 
@@ -29,7 +29,7 @@ Usage:
   envsentinel types [--schema file] [-o env.d.ts] [--check] [--workspace]
   envsentinel diff [--example .env.example] [--env .env] [--json] [--workspace]
   envsentinel init [--env .env] [-o env.schema.json] [--force]
-  envsentinel doctor [--schema file] [--env file] [--example file] [--types file] [--json] [--scan] [--strict]
+  envsentinel doctor [--schema file] [--env file] [--example file] [--types file] [--json] [--scan] [--strict] [--workspace]
   envsentinel mcp
 
 MCP:
@@ -92,10 +92,11 @@ diff:
   {"ok","packages"} for every package.
 
 workspace:
-  --workspace runs check, example, types, or diff in every package listed
-  in envsentinel.workspace.json at the current directory. Patterns are
-  relative directory globs; * matches inside one path segment. Options
-  apply per package. check --workspace --json prints one aggregate object.
+  --workspace runs check, example, types, diff, or doctor in every package
+  listed in envsentinel.workspace.json at the current directory. Patterns
+  are relative directory globs; * matches inside one path segment. Options
+  apply per package. check / doctor --workspace --json print one aggregate
+  object.
 
 init:
   Infers env.schema.json from an existing env file: types come from each
@@ -381,6 +382,20 @@ function checkOptions(flag: (name: string, fallback?: string) => string | undefi
   };
 }
 
+function doctorOptions(
+  flag: (name: string, fallback?: string) => string | undefined,
+  has: (name: string) => boolean,
+): DoctorOptions {
+  return {
+    schema: flag("--schema"),
+    env: flag("--env"),
+    example: flag("--example"),
+    types: flag("--types"),
+    scan: has("--scan"),
+    strict: has("--strict"),
+  };
+}
+
 type CheckFormat = "human" | "json" | "github";
 
 function runWorkspaceCheck(cwd: string, options: CheckOptions, format: CheckFormat): number {
@@ -476,6 +491,25 @@ function runWorkspaceDiff(cwd: string, exampleName: string, envName: string, jso
   return failed ? 1 : 0;
 }
 
+function runWorkspaceDoctor(cwd: string, options: DoctorOptions, json: boolean): number {
+  const workspace = loadWorkspace(cwd);
+  const packages: Array<Record<string, unknown>> = [];
+  let failed = false;
+  for (const pkg of workspace.packages) {
+    const label = relative(cwd, pkg) || ".";
+    const report = runDoctor(pkg, options);
+    if (!report.ok) failed = true;
+    if (json) {
+      packages.push({ package: label, ...report });
+    } else {
+      console.log(`# ${label}`);
+      printDoctor(report);
+    }
+  }
+  if (json) console.log(JSON.stringify({ ok: !failed, packages }, null, 2));
+  return failed ? 1 : 0;
+}
+
 interface FlagSpec {
   /** Flags that consume the next argument as their value. */
   values: string[];
@@ -502,7 +536,7 @@ const COMMAND_FLAGS: Record<string, FlagSpec> = {
   init: { values: ["--env", "-o", "--out"], booleans: ["--force"] },
   doctor: {
     values: ["--schema", "--env", "--example", "--types"],
-    booleans: ["--json", "--scan", "--strict"],
+    booleans: ["--json", "--scan", "--strict", "--workspace"],
   },
 };
 
@@ -652,6 +686,9 @@ export function run(argv: string[], cwd = process.cwd()): number {
           throw new Error(`--workspace cannot be combined with -o - (${cmd} writes one file per package)`);
         }
         return runWorkspaceCommand(cwd, argvFromParsed(cmd, parsed, "--workspace"));
+      }
+      if (cmd === "doctor") {
+        return runWorkspaceDoctor(cwd, doctorOptions(flag, has), has("--json"));
       }
       throw new Error(`--workspace is not supported for ${cmd}`);
     }
@@ -910,14 +947,7 @@ export function run(argv: string[], cwd = process.cwd()): number {
     }
 
     if (cmd === "doctor") {
-      const report = runDoctor(cwd, {
-        schema: flag("--schema"),
-        env: flag("--env"),
-        example: flag("--example"),
-        types: flag("--types"),
-        scan: has("--scan"),
-        strict: has("--strict"),
-      });
+      const report = runDoctor(cwd, doctorOptions(flag, has));
       if (has("--json")) console.log(JSON.stringify(report, null, 2));
       else printDoctor(report);
       return report.ok ? 0 : 1;

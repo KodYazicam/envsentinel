@@ -288,6 +288,53 @@ describe("doctor CLI", () => {
   });
 });
 
+describe("doctor --workspace", () => {
+  function monorepo(): string {
+    const root = temp("workspace");
+    writeFileSync(join(root, "envsentinel.workspace.json"), JSON.stringify({ packages: ["apps/*"] }));
+    for (const dir of ["apps/api", "apps/web"]) {
+      mkdirSync(join(root, dir), { recursive: true });
+      writeSchema(join(root, dir));
+      writeFileSync(join(root, dir, ".env"), "DATABASE_URL=postgres://localhost/db\n");
+      writeGenerated(join(root, dir));
+    }
+    return root;
+  }
+
+  it("runs in every package and aggregates the exit code", () => {
+    const root = monorepo();
+    writeFileSync(join(root, "apps", "web", ".env"), "DATABASE_URL=not-a-url\n");
+    const result = capture(() => run(["doctor", "--workspace"], root));
+    expect(result.code).toBe(1);
+    expect(result.out.join("\n")).toContain("# apps/api");
+    expect(result.out.join("\n")).toContain("# apps/web");
+    expect(result.err.join("\n")).toContain("DATABASE_URL: not a url");
+  });
+
+  it("prints one aggregate JSON object", () => {
+    const root = monorepo();
+    writeFileSync(join(root, "apps", "web", ".env"), "DATABASE_URL=not-a-url\n");
+    const result = capture(() => run(["doctor", "--workspace", "--json"], root));
+    expect(result.code).toBe(1);
+    const report = JSON.parse(result.out.join("\n")) as {
+      ok: boolean;
+      packages: Array<{ package: string; ok: boolean; checks: DoctorCheck[] }>;
+    };
+    expect(report.ok).toBe(false);
+    expect(report.packages.map((entry) => entry.package)).toEqual(["apps/api", "apps/web"]);
+    expect(report.packages[0].ok).toBe(true);
+    expect(report.packages[1].ok).toBe(false);
+    expect(report.packages[1].checks.some((entry) => entry.id === "validate")).toBe(true);
+  });
+
+  it("fails without a workspace file", () => {
+    const dir = temp("workspace-missing");
+    const result = capture(() => run(["doctor", "--workspace"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("envsentinel.workspace.json not found");
+  });
+});
+
 const gitAvailable = (() => {
   try {
     execFileSync("git", ["--version"], { stdio: "ignore" });

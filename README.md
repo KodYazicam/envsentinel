@@ -258,7 +258,7 @@ Default env file: `.env`.
 | `--baseline` | `scan` suppresses the findings recorded in a baseline file (same file, kind, and line fingerprint); only new findings fail the run |
 | `--write-baseline` | `scan` records the current findings into a baseline file instead of reporting them; `-` prints it to stdout |
 | `--check` | `example` / `types` verify that the output file is current instead of writing it (exit 1 when stale or missing) |
-| `--workspace` | `check` / `example` / `types` / `diff` run in every package of `envsentinel.workspace.json` |
+| `--workspace` | `check` / `example` / `types` / `diff` / `doctor` run in every package of `envsentinel.workspace.json` |
 | `-o, --out` | Output path for `example` / `types` / `init` (default `.env.example` / `env.d.ts` / `env.schema.json`); `-` prints to stdout |
 | `--force` | `init` replaces an existing schema file |
 
@@ -284,6 +284,7 @@ envsentinel check --workspace --json   # one aggregate object
 envsentinel example --workspace
 envsentinel types --workspace
 envsentinel diff --workspace
+envsentinel doctor --workspace
 ```
 
 Options apply to each package and resolve relative to that package (so `--schema custom.json` means `<package>/custom.json`). Human output prefixes each package with `# apps/api`. `example` / `types` write one file per package, so `-o -` (print to stdout) is refused with `--workspace` instead of concatenating several files. A package that cannot load is reported and the remaining packages still run; the exit code is 1 if any package fails. `check --workspace --json` prints a single document:
@@ -320,7 +321,7 @@ envsentinel doctor --scan --json
 | `types` | `env.d.ts` matches `envsentinel types` **when it exists** (skipped otherwise) |
 | `scan` | Only with `--scan`: the tree has no leaked secrets |
 
-`--schema`, `--env`, `--example`, and `--types` change which files are inspected. Warnings do not fail the run unless `--strict` is set. `--json` prints one object (`{ ok, checks }`, each check with `id`, `status`, `message`, and optional `details`) and never an env value:
+`--schema`, `--env`, `--example`, and `--types` change which files are inspected. Warnings do not fail the run unless `--strict` is set. With `--workspace` it runs in every package of `envsentinel.workspace.json` (options resolve per package, like the other workspace commands) and `--json` prints one aggregate `{ ok, packages }` object instead of one report per package. `--json` prints one object (`{ ok, checks }`, each check with `id`, `status`, `message`, and optional `details`) and never an env value:
 
 ```json
 { "ok": false,
