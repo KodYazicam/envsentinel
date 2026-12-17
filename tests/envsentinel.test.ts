@@ -309,6 +309,14 @@ describe("scan + diff", () => {
     expect(scanText("conf.env", `HOOK=${webhook}\n`)[0]?.kind).toBe("slack-webhook");
   });
 
+  it("splits lone-CR lines like the env parser", () => {
+    const key = ["sk-", "abcdefghijklmnopqrstuvwxyz123456"].join("");
+    const leaks = scanText("cr.env", `SAFE=1\rTOKEN=${key}\rOTHER=2\r`);
+    expect(leaks).toHaveLength(1);
+    expect(leaks[0]).toMatchObject({ line: 2, key: "TOKEN" });
+    expect(scanText("cr.env", `# envsentinel-ignore-next-line\rTOKEN=${key}\r`)).toEqual([]);
+  });
+
   it("skips example env files", () => {
     const leaks = scanText(".env.example", `OPENAI_API_KEY=${FAKE_OPENAI_KEY}\n`);
     expect(leaks).toEqual([]);

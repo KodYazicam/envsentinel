@@ -47,6 +47,13 @@ describe("ignore file", () => {
     writeIgnore(dir, ["# only comments", ""]);
     expect(loadIgnoreRules(dir)).toBeUndefined();
     expect(loadIgnoreRules(temp("missing"))).toBeUndefined();
+
+    // A classic-Mac (lone CR) file is still one pattern per line.
+    writeFileSync(join(dir, ".envsentinelignore"), "fixtures\rgenerated\r");
+    expect(loadIgnoreRules(dir)?.patterns).toEqual([
+      { parts: ["fixtures"], negated: false },
+      { parts: ["generated"], negated: false },
+    ]);
   });
 
   it("re-includes a path with a later ! pattern", () => {

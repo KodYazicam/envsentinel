@@ -147,7 +147,7 @@ export function loadIgnoreRules(base: string): IgnoreRules | undefined {
   const path = resolve(dir, IGNORE_FILE);
   if (!existsSync(path)) return undefined;
   const patterns = readTextFile(path, IGNORE_FILE)
-    .split(/\r?\n/)
+    .split(/\r\n|\n|\r/)
     .map((line) => line.trim())
     .filter((line) => line !== "" && !line.startsWith("#"))
     .map(ignorePattern)
