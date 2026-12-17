@@ -1,0 +1,200 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { run } from "../src/cli.js";
+import { scanSecrets } from "../src/mcp-tools.js";
+import { isIgnoredPath, loadIgnoreRules } from "../src/project.js";
+
+// Assembled at runtime: this file is scanned by `envsentinel scan .` too.
+const FAKE_KEY = ["sk-", "abcdefghijklmnopqrstuvwxyz123456"].join("");
+
+function temp(prefix: string): string {
+  return mkdtempSync(join(tmpdir(), `envsentinel-ignore-${prefix}-`));
+}
+
+function writeIgnore(dir: string, lines: string[]): void {
+  writeFileSync(join(dir, ".envsentinelignore"), `${lines.join("\n")}\n`);
+}
+
+function capture() {
+  const logs: string[] = [];
+  const errors: string[] = [];
+  const origLog = console.log;
+  const origError = console.error;
+  console.log = (msg?: unknown) => logs.push(String(msg ?? ""));
+  console.error = (msg?: unknown) => errors.push(String(msg ?? ""));
+  return {
+    logs,
+    errors,
+    restore() {
+      console.log = origLog;
+      console.error = origError;
+    },
+  };
+}
+
+describe("ignore file", () => {
+  it("reads patterns and skips comments, blank lines, and empty files", () => {
+    const dir = temp("read");
+    writeIgnore(dir, ["# a comment", "", "fixtures", "  apps/*/generated  "]);
+    expect(loadIgnoreRules(dir)?.patterns).toEqual([["fixtures"], ["apps", "*", "generated"]]);
+
+    writeIgnore(dir, ["# only comments", ""]);
+    expect(loadIgnoreRules(dir)).toBeUndefined();
+    expect(loadIgnoreRules(temp("missing"))).toBeUndefined();
+  });
+
+  it("matches a directory pattern against the whole subtree", () => {
+    const dir = temp("subtree");
+    writeIgnore(dir, ["fixtures"]);
+    const rules = loadIgnoreRules(dir);
+    expect(isIgnoredPath(join(dir, "fixtures"), rules)).toBe(true);
+    expect(isIgnoredPath(join(dir, "fixtures", "deep", "leak.env"), rules)).toBe(true);
+    expect(isIgnoredPath(join(dir, "src", "app.env"), rules)).toBe(false);
+    // The base directory itself is never ignored, and neither is anything outside it.
+    expect(isIgnoredPath(dir, rules)).toBe(false);
+    expect(isIgnoredPath(join(dir, "..", "fixtures", "leak.env"), rules)).toBe(false);
+    expect(isIgnoredPath(join(dir, "fixtures", "leak.env"), undefined)).toBe(false);
+  });
+
+  it("matches * inside a single path segment only", () => {
+    const dir = temp("star");
+    writeIgnore(dir, ["apps/*/generated", "*.local.env"]);
+    const rules = loadIgnoreRules(dir);
+    expect(isIgnoredPath(join(dir, "apps", "api", "generated", "x.json"), rules)).toBe(true);
+    expect(isIgnoredPath(join(dir, "apps", "api", "src", "x.json"), rules)).toBe(false);
+    expect(isIgnoredPath(join(dir, "apps", "a", "b", "generated", "x.json"), rules)).toBe(false);
+    expect(isIgnoredPath(join(dir, "config.local.env"), rules)).toBe(true);
+    expect(isIgnoredPath(join(dir, "nested", "config.local.env"), rules)).toBe(false);
+  });
+
+  it("is shared by the CLI scan and the MCP scan_secrets tool", () => {
+    const dir = temp("shared");
+    mkdirSync(join(dir, "fixtures"));
+    writeFileSync(join(dir, "fixtures", "leak.env"), `TOKEN=${FAKE_KEY}\n`);
+    writeFileSync(join(dir, "app.env"), `TOKEN=${FAKE_KEY}\n`);
+    writeIgnore(dir, ["fixtures"]);
+
+    const out = capture();
+    try {
+      expect(run(["scan", "--json"], dir)).toBe(1);
+      const report = JSON.parse(out.logs.at(-1) as string);
+      expect(report.leaks).toEqual([
+        { file: "app.env", line: 1, kind: "openai-key", key: "TOKEN" },
+      ]);
+
+      const mcp = scanSecrets({ root: dir });
+      expect(mcp.leaks.map((leak) => leak.file)).toEqual(["app.env"]);
+    } finally {
+      out.restore();
+    }
+  });
+
+  it("ignores the fixtures directory once the ignore file covers it", () => {
+    const dir = temp("covered");
+    mkdirSync(join(dir, "fixtures"));
+    writeFileSync(join(dir, "fixtures", "leak.env"), `TOKEN=${FAKE_KEY}\n`);
+    writeIgnore(dir, ["fixtures/"]);
+
+    const out = capture();
+    try {
+      expect(run(["scan", "--json"], dir)).toBe(0);
+      expect(JSON.parse(out.logs.at(-1) as string).leaks).toEqual([]);
+    } finally {
+      out.restore();
+    }
+  });
+
+  it("adds to --exclude instead of replacing it", () => {
+    const dir = temp("additive");
+    mkdirSync(join(dir, "fixtures"));
+    mkdirSync(join(dir, "vendor-drop"));
+    writeFileSync(join(dir, "fixtures", "a.env"), `TOKEN=${FAKE_KEY}\n`);
+    writeFileSync(join(dir, "vendor-drop", "b.env"), `TOKEN=${FAKE_KEY}\n`);
+    writeIgnore(dir, ["fixtures"]);
+
+    const out = capture();
+    try {
+      expect(run(["scan", "--json", "--exclude", "vendor-drop"], dir)).toBe(0);
+    } finally {
+      out.restore();
+    }
+  });
+
+  it("still scans a file named explicitly on the command line", () => {
+    const dir = temp("explicit");
+    mkdirSync(join(dir, "fixtures"));
+    writeFileSync(join(dir, "fixtures", "leak.env"), `TOKEN=${FAKE_KEY}\n`);
+    writeIgnore(dir, ["fixtures"]);
+
+    const out = capture();
+    try {
+      expect(run(["scan", "--json", join("fixtures", "leak.env")], dir)).toBe(1);
+    } finally {
+      out.restore();
+    }
+  });
+});
+
+const gitAvailable = (() => {
+  try {
+    execFileSync("git", ["--version"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+function gitRepo(): string {
+  const dir = temp("git");
+  execFileSync("git", ["init", "-q", dir]);
+  execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: dir });
+  execFileSync("git", ["config", "user.name", "Test User"], { cwd: dir });
+  execFileSync("git", ["config", "commit.gpgsign", "false"], { cwd: dir });
+  return dir;
+}
+
+describe.skipIf(!gitAvailable)("ignore file with git modes", () => {
+  it("skips staged files", () => {
+    const dir = gitRepo();
+    mkdirSync(join(dir, "fixtures"));
+    writeFileSync(join(dir, "fixtures", "leak.env"), `TOKEN=${FAKE_KEY}\n`);
+    writeFileSync(join(dir, "app.env"), `TOKEN=${FAKE_KEY}\n`);
+    writeIgnore(dir, ["fixtures"]);
+    execFileSync("git", ["add", "--", "."], { cwd: dir });
+
+    const out = capture();
+    try {
+      expect(run(["scan", "--staged", "--json"], dir)).toBe(1);
+      expect(JSON.parse(out.logs.at(-1) as string).leaks.map((leak: { file: string }) => leak.file)).toEqual([
+        "app.env",
+      ]);
+    } finally {
+      out.restore();
+    }
+  });
+
+  it("skips files changed since a ref", () => {
+    const dir = gitRepo();
+    mkdirSync(join(dir, "fixtures"));
+    writeFileSync(join(dir, "fixtures", "leak.env"), "TOKEN=clean\n");
+    writeFileSync(join(dir, "app.env"), "TOKEN=clean\n");
+    execFileSync("git", ["add", "--", "."], { cwd: dir });
+    execFileSync("git", ["commit", "-qm", "base"], { cwd: dir });
+    writeFileSync(join(dir, "fixtures", "leak.env"), `TOKEN=${FAKE_KEY}\n`);
+    writeFileSync(join(dir, "app.env"), `TOKEN=${FAKE_KEY}\n`);
+    writeIgnore(dir, ["fixtures"]);
+
+    const out = capture();
+    try {
+      expect(run(["scan", "--since", "HEAD", "--json"], dir)).toBe(1);
+      expect(JSON.parse(out.logs.at(-1) as string).leaks.map((leak: { file: string }) => leak.file)).toEqual([
+        "app.env",
+      ]);
+    } finally {
+      out.restore();
+    }
+  });
+});

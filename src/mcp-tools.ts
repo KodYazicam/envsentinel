@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { duplicateKeys, ownValue, parseEnv, setOwn } from "./parse.js";
-import { isExcludedPath, loadEnvEntries, loadSchema, readTextFile, walkScanFiles } from "./project.js";
+import { isExcludedPath, isIgnoredPath, loadIgnoreRules, loadEnvEntries, loadSchema, readTextFile, walkScanFiles } from "./project.js";
 import {
   exampleFromSchema,
   typesFromSchema,
@@ -182,10 +182,11 @@ export function scanSecrets(input: ScanSecretsInput = {}): ScanSecretsOutput {
   if (!statSync(root).isDirectory()) throw new Error(`scan root is not a directory: ${root}`);
   const files = walkScanFiles(root);
   const excludes = (input.exclude ?? []).map((path) => resolve(root, path));
+  const ignoreRules = loadIgnoreRules(root);
   const leaks: Leak[] = [];
   let scannedFiles = 0;
   for (const file of files) {
-    if (isExcludedPath(file, excludes)) continue;
+    if (isExcludedPath(file, excludes) || isIgnoredPath(file, ignoreRules)) continue;
     let source: string;
     try {
       source = readFileSync(file, "utf8");

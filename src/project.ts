@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join, resolve, sep } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { matchesSegment } from "./glob.js";
 import { parseEnvEntries, type EnvEntry, type EnvMap } from "./parse.js";
 import { parseSchema, type EnvSchema } from "./schema.js";
 import { isScannableFile, shouldSkipDir } from "./scan.js";
@@ -85,6 +86,59 @@ export function isExcludedPath(file: string, excludes: string[]): boolean {
     const prefix = dir.endsWith(sep) ? dir : `${dir}${sep}`;
     return abs === dir || abs.startsWith(prefix);
   });
+}
+
+export const IGNORE_FILE = ".envsentinelignore";
+
+/** Committed scan skips, read from `.envsentinelignore` next to the scan root. */
+export interface IgnoreRules {
+  /** Absolute directory the patterns are relative to. */
+  base: string;
+  /** Each pattern split into path segments. */
+  patterns: string[][];
+}
+
+function patternSegments(line: string): string[] {
+  return line
+    .replaceAll("\\", "/")
+    .replace(/^\/+|\/+$/g, "")
+    .split("/")
+    .filter((part) => part !== "" && part !== ".");
+}
+
+/**
+ * Read `<base>/.envsentinelignore`, or undefined when the file is missing,
+ * unreadable, or has no pattern. One pattern per line, relative to `base`;
+ * blank lines and lines starting with `#` are ignored. `*` matches inside one
+ * path segment, and a pattern matches a path when it matches its leading
+ * segments, so a directory pattern ignores the whole subtree. There is no
+ * negation: a skipped path is skipped.
+ */
+export function loadIgnoreRules(base: string): IgnoreRules | undefined {
+  const dir = resolve(base);
+  const path = resolve(dir, IGNORE_FILE);
+  if (!existsSync(path)) return undefined;
+  const patterns = readTextFile(path, IGNORE_FILE)
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== "" && !line.startsWith("#"))
+    .map(patternSegments)
+    .filter((parts) => parts.length > 0);
+  return patterns.length > 0 ? { base: dir, patterns } : undefined;
+}
+
+/** Whether an ignore pattern matches a path or one of its parent directories. */
+export function isIgnoredPath(file: string, rules: IgnoreRules | undefined): boolean {
+  if (!rules) return false;
+  const rel = relative(rules.base, resolve(file));
+  // "" is the base itself; a path outside the base is not addressed by its file.
+  if (!rel || rel.startsWith("..") || isAbsolute(rel)) return false;
+  const segments = rel.replaceAll("\\", "/").split("/");
+  return rules.patterns.some(
+    (parts) =>
+      parts.length <= segments.length &&
+      parts.every((part, index) => matchesSegment(part, segments[index])),
+  );
 }
 
 export function walkScanFiles(dir: string, acc: string[] = []): string[] {

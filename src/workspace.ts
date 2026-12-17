@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { matchesSegment } from "./glob.js";
 import { jsonErrorReason, readTextFile, stripBom } from "./project.js";
 import { shouldSkipDir } from "./scan.js";
 
@@ -8,15 +9,6 @@ export const WORKSPACE_FILE = "envsentinel.workspace.json";
 export interface Workspace {
   /** Absolute package directories, sorted and de-duplicated. */
   packages: string[];
-}
-
-function matchesSegment(pattern: string, name: string): boolean {
-  if (!pattern.includes("*")) return pattern === name;
-  const body = pattern
-    .split("*")
-    .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-    .join("[^/]*");
-  return new RegExp(`^${body}$`).test(name);
 }
 
 /** Expand one package pattern. `*` matches inside a single path segment. */

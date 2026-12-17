@@ -6,7 +6,7 @@ import { validateEnv, exampleFromSchema, typesFromSchema, type Issue } from "./s
 import { scanTextWithFingerprints, diffExample, isScannableFile, type FingerprintedLeak } from "./scan.js";
 import { applyBaseline, baselineFromLeaks, loadBaseline, type Baseline } from "./baseline.js";
 import { sarifFromLeaks } from "./sarif.js";
-import { isExcludedPath, loadSchema, loadEnvEntries, readTextFile, walkScanFiles } from "./project.js";
+import { isExcludedPath, isIgnoredPath, loadIgnoreRules, loadSchema, loadEnvEntries, readTextFile, walkScanFiles } from "./project.js";
 import { changedScanFiles, stagedScanFiles } from "./git.js";
 import { loadWorkspace } from "./workspace.js";
 import { readStdin } from "./stdin.js";
@@ -680,6 +680,17 @@ export function run(argv: string[], cwd = process.cwd()): number {
         return 1;
       }
       const explicitFile = stat?.isFile() ?? false;
+      // A committed .envsentinelignore at the scan root keeps CI, hooks, and
+      // the MCP server on the same skip list. An explicitly named file is
+      // always scanned.
+      const ignoreBase = stdin
+        ? undefined
+        : staged || since !== undefined
+          ? cwd
+          : stat?.isDirectory()
+            ? target
+            : undefined;
+      const ignoreRules = ignoreBase === undefined ? undefined : loadIgnoreRules(ignoreBase);
       const entropy = has("--entropy");
       let scanned = 0;
       const leaks: FingerprintedLeak[] = [];
@@ -693,14 +704,14 @@ export function run(argv: string[], cwd = process.cwd()): number {
         scanSource("<stdin>", readStdin());
       } else if (staged) {
         for (const file of stagedScanFiles(cwd)) {
-          if (isExcludedPath(file.path, excludes)) continue;
+          if (isExcludedPath(file.path, excludes) || isIgnoredPath(file.path, ignoreRules)) continue;
           if (!isScannableFile(basename(file.path))) continue;
           scanSource(relative(cwd, file.path) || file.path, file.source);
         }
       } else if (since !== undefined) {
         // Unlike --staged, the content comes from the working tree.
         for (const file of changedScanFiles(cwd, since)) {
-          if (isExcludedPath(file, excludes)) continue;
+          if (isExcludedPath(file, excludes) || isIgnoredPath(file, ignoreRules)) continue;
           if (!isScannableFile(basename(file))) continue;
           let source = "";
           try {
@@ -713,7 +724,9 @@ export function run(argv: string[], cwd = process.cwd()): number {
       } else {
         const files = (
           stat?.isDirectory() ? walkScanFiles(target) : [target]
-        ).filter((file) => !isExcludedPath(file, excludes));
+        ).filter(
+          (file) => !isExcludedPath(file, excludes) && !isIgnoredPath(file, ignoreRules),
+        );
         if (explicitFile && files.length === 0) {
           console.error(`scan target is excluded: ${positional ?? "."}`);
           return 1;

@@ -95,7 +95,7 @@ export function createMcpServer(): McpServer {
       title: "Scan for leaked secrets",
       description:
         "Scan a local directory tree or a text string for leaked API keys, tokens, private keys, and webhook URLs. " +
-        "Returns file:line, kind, and optional env key; never returns the secret value. Skips .env.example, lockfiles, node_modules, and build output. " +
+        "Returns file:line, kind, and optional env key; never returns the secret value. Skips .env.example, lockfiles, node_modules, build output, and the paths in .envsentinelignore. " +
         "Runs locally; no network access.",
       inputSchema: z.object({
         text: z
