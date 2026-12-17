@@ -71,6 +71,15 @@ BAD
     expect(env.C).toBe("end\\\nslash");
   });
 
+  it("splits CR-only line endings too", () => {
+    // A classic Mac file (a lone CR, no LF) is not one giant assignment.
+    expect(parseEnv('A=1\rB="two words"\rC=3\r')).toEqual({ A: "1", B: "two words", C: "3" });
+    expect(parseEnvEntries("A=1\r# note\rB=2\r")).toEqual([
+      { key: "A", value: "1", line: 1 },
+      { key: "B", value: "2", line: 3, description: "note" },
+    ]);
+  });
+
   it("keeps the backslash of an unknown escape in a double-quoted value", () => {
     const env = parseEnv('WIN_PATH="C:\\Users\\me"\nREGEX="\\d+"\nKNOWN="\\n\\t\\"\\\\"\n');
     expect(env.WIN_PATH).toBe("C:\\Users\\me");
