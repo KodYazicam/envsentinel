@@ -264,7 +264,7 @@ Default env file: `.env`.
 | `-o, --out` | Output path for `example` / `types` / `init` (default `.env.example` / `env.d.ts` / `env.schema.json`); `-` prints to stdout |
 | `--force` | `init` replaces an existing schema file |
 
-Every value flag also accepts the `--flag=value` form, for example `--schema=env.schema.json` or `-o=env.d.ts`. Unknown options and unexpected positional arguments are errors, and `--` ends option parsing so a path that starts with `-` can still be scanned:
+Every value flag also accepts the `--flag=value` form, for example `--schema=env.schema.json` or `-o=env.d.ts`. Unknown options and unexpected positional arguments are errors, a value flag given twice is an error too (only `--exclude` repeats), `-o` cannot be combined with its alias `--out`, and `--` ends option parsing so a path that starts with `-` can still be scanned:
 
 ```bash
 envsentinel scan -- -generated
