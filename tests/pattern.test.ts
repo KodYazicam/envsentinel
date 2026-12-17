@@ -1,0 +1,105 @@
+import { describe, expect, it } from "vitest";
+import { patternSamples } from "../src/pattern.js";
+
+function matches(pattern: string, value: string): boolean {
+  return new RegExp(pattern).test(value);
+}
+
+describe("patternSamples", () => {
+  it("samples literals, classes, groups, and quantifiers", () => {
+    expect(patternSamples("^[A-Z]{3}$")).toContain("AAA");
+    expect(patternSamples("^\\d{4}$")).toContain("0000");
+    expect(patternSamples("^(foo|bar)-\\d{3}$")).toContain("foo-000");
+    expect(patternSamples("^https?://example\\.com/[a-z]*$").some((value) => value.startsWith("https://"))).toBe(true);
+    expect(patternSamples("^https?://example\\.com/[a-z]*$").some((value) => value.startsWith("http://"))).toBe(true);
+    expect(patternSamples("^(?:ab)+$").some((value) => value.startsWith("abab"))).toBe(true);
+    expect(patternSamples("^(?<name>ab)$")).toContain("ab");
+  });
+
+  it("every sample matches the real regexp", () => {
+    const patterns = [
+      "^abc$",
+      "^a|b$",
+      "a*",
+      "a+",
+      "a?",
+      "a{2}",
+      "a{2,}",
+      "a{2,4}",
+      "a{2,4}?",
+      "\\d\\D\\w\\W\\s\\S",
+      "\\n\\r\\t\\f\\v\\0",
+      "\\x41",
+      "\\u0041",
+      "\\cA",
+      "\\bfoo\\b",
+      "a\\Bb",
+      "[a-z]",
+      "[^a-z]",
+      "[^]",
+      "[-a]",
+      "[a-]",
+      "[a-cx-z0-9_]",
+      "a{",
+      "a}",
+      "]",
+      "\\.",
+      "(?:ab|cd){2}",
+      "^\\w+@\\w+\\.com$",
+    ];
+    for (const pattern of patterns) {
+      const samples = patternSamples(pattern);
+      expect(samples.length, pattern).toBeGreaterThan(0);
+      for (const sample of samples) expect(matches(pattern, sample), `${pattern} -> ${sample}`).toBe(true);
+    }
+  });
+
+  it("respects length bounds and the sample limit", () => {
+    const bounded = patternSamples("^[a-z]+$", { minLength: 5, maxLength: 6 });
+    expect(bounded.length).toBeGreaterThan(0);
+    for (const value of bounded) {
+      expect(value.length).toBeGreaterThanOrEqual(5);
+      expect(value.length).toBeLessThanOrEqual(6);
+    }
+    expect(patternSamples("^[a-z]+$", { limit: 3 })).toHaveLength(3);
+    expect(patternSamples("^[a-z]+$", { minLength: 5, maxLength: 4 })).toEqual([]);
+  });
+
+  it("keeps a negated class away from its excluded characters", () => {
+    const samples = patternSamples("^[^abc]+$");
+    expect(samples.length).toBeGreaterThan(0);
+    for (const value of samples) expect(value).not.toMatch(/[abc]/);
+  });
+
+  it("returns an empty list for unsupported or invalid syntax", () => {
+    for (const pattern of [
+      "(?=a)a",
+      "(?!a)a",
+      "(?<=a)b",
+      "(?<!a)b",
+      "\\1",
+      "\\k<name>",
+      "\\p{L}",
+      "(?P<name>ab)",
+      "[",
+      "[z-a]",
+      "(",
+      ")",
+      "*",
+      "a**",
+      "a{2,1}",
+      "\\x4",
+      "\\u{41}",
+      "\\c",
+      "\\",
+    ]) {
+      expect(patternSamples(pattern), pattern).toEqual([]);
+    }
+  });
+
+  it("samples the empty pattern and keeps control characters", () => {
+    expect(patternSamples("")).toEqual([""]);
+    expect(patternSamples("^$")).toEqual([""]);
+    expect(patternSamples("^\\t$")).toEqual(["\t"]);
+  });
+});

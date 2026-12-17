@@ -535,6 +535,14 @@ describe("cli command surface", () => {
     expect(result.err.join("\n")).not.toMatch(/^ENOENT/m);
   });
 
+  it("fails example without writing when no placeholder satisfies the schema", () => {
+    const dir = project({ fields: { URL: { type: "url", maxLength: 5 } } });
+    const result = capture(() => run(["example"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("cannot generate an example value for field URL");
+    expect(existsSync(join(dir, ".env.example"))).toBe(false);
+  });
+
   it("fills missing schema keys from process.env", () => {
     const key = "ENVSENTINEL_CLI_FROM_OS";
     const dir = project({ fields: { [key]: { type: "string", required: true } } });
