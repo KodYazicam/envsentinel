@@ -9,6 +9,7 @@ Small, shippable steps. Upvote or comment on an issue if you want something move
 - [x] Document every secret pattern with a positive and negative fixture
 - [x] `--fix` for missing keys with defaults
 - [x] `init` to bootstrap a schema from an existing `.env`
+- [x] `scan --history` to find secrets that were committed and later deleted
 
 ## Next
 

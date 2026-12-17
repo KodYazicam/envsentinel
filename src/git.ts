@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { isScannableFile } from "./scan.js";
 
 /**
  * Read files from the git index instead of the working tree, for
@@ -107,6 +108,192 @@ export function stagedScanFiles(cwd: string): StagedFile[] {
       source: git(root, ["cat-file", "blob", hash]),
     });
   }
+  return files;
+}
+
+export interface HistoryFile {
+  /** Absolute path in the caller's cwd spelling, for the reported label. */
+  path: string;
+  /** Blob content at that revision. */
+  source: string;
+  /** Oldest scanned commit that still contains this content at this path. */
+  commit: string;
+}
+
+/** A single historical blob larger than this is skipped: secrets live in small files. */
+const MAX_HISTORY_BLOB = 5 * 1024 * 1024;
+
+/** Read blobs in chunks so a huge repository never lands in memory at once. */
+const HISTORY_CHUNK = 64 * 1024 * 1024;
+
+interface BlobRecord {
+  path: string;
+  sha: string;
+  commit: string;
+}
+
+/** `git` with binary-safe output, for content that is not guaranteed to be UTF-8. */
+function gitBuffer(root: string, args: string[], input?: string): Buffer {
+  try {
+    return execFileSync("git", ["-C", root, ...args], {
+      ...(input !== undefined ? { input } : {}),
+      maxBuffer: HISTORY_CHUNK + 16 * 1024 * 1024,
+    });
+  } catch (error) {
+    const stderr = (error as { stderr?: Buffer }).stderr?.toString("utf8").trim();
+    throw new Error(`git ${args[0]} failed${stderr ? `: ${stderr}` : ""}`);
+  }
+}
+
+/**
+ * One `git diff-tree --raw -z` record: `:<modes> <oldsha> <newsha> <status>`
+ * followed by NUL-separated paths (two for a rename/copy). Only entries that
+ * add content are kept: A, C, M, R, T - a deletion has nothing left to scan.
+ */
+export function parseRawDiff(output: string): Array<{ path: string; sha: string }> {
+  const files: Array<{ path: string; sha: string }> = [];
+  const tokens = output.split("\0");
+  let index = 0;
+  while (index < tokens.length) {
+    const header = tokens[index];
+    index += 1;
+    if (!header.startsWith(":")) continue;
+    const fields = header.slice(1).split(" ");
+    const sha = fields[3] ?? "";
+    const status = fields[4] ?? "";
+    const twoPaths = status.startsWith("R") || status.startsWith("C");
+    // A rename/copy record carries the old path first, then the new one.
+    if (twoPaths) index += 1;
+    const path = tokens[index];
+    index += 1;
+    if (!path || !sha || /^0+$/.test(sha) || status.startsWith("D")) continue;
+    files.push({ path, sha });
+  }
+  return files;
+}
+
+/**
+ * Parse `git cat-file --batch` output into sha -> content. Each record is a
+ * `<sha> <type> <size>` header, exactly `size` bytes of content, and a
+ * newline; sizes are bytes, so the output is read as a Buffer and decoded per
+ * blob (a UTF-8 decode of the whole stream could not be sliced by byte count).
+ */
+export function parseBatchOutput(output: Buffer): Map<string, string> {
+  const contents = new Map<string, string>();
+  let offset = 0;
+  while (offset < output.length) {
+    const newline = output.indexOf(0x0a, offset);
+    if (newline < 0) break;
+    const header = output.subarray(offset, newline).toString("utf8");
+    offset = newline + 1;
+    const [sha, type, sizeText] = header.split(" ");
+    if (type !== "blob" || sha === undefined || sizeText === undefined) continue;
+    const size = Number(sizeText);
+    if (!Number.isFinite(size) || offset + size > output.length) break;
+    contents.set(sha, output.subarray(offset, offset + size).toString("utf8"));
+    offset += size;
+    // The batch protocol writes one trailing newline after each content.
+    if (output[offset] === 0x0a) offset += 1;
+  }
+  return contents;
+}
+
+/**
+ * Blob revisions touched by the last `depth` commits reachable from HEAD,
+ * oldest commit first, for `scan --history`. Each path+blob pair is read once;
+ * a secret that was deleted from the tree is still found in the commit that
+ * added it. `include` filters paths before any content is read, so an
+ * excluded or ignored file costs one diff line, not a blob read.
+ *
+ * Throws a readable error when git is missing or the directory is not a
+ * repository. A repository without commits has an empty history, not an error.
+ */
+export function historyScanFiles(
+  cwd: string,
+  depth: number | "all",
+  include?: (path: string) => boolean,
+): HistoryFile[] {
+  const base = resolve(cwd);
+  if (!hasGit()) throw new Error("git is required for --history");
+  let root: string;
+  let prefix: string;
+  try {
+    root = git(base, ["rev-parse", "--show-toplevel"]).trim();
+    prefix = git(base, ["rev-parse", "--show-prefix"]).trim();
+  } catch {
+    throw new Error(`not a git repository: ${base}`);
+  }
+  try {
+    git(root, ["rev-parse", "--verify", "--quiet", "HEAD"]);
+  } catch {
+    return [];
+  }
+  const from = join(root, prefix);
+  const commits = git(root, [
+    "rev-list",
+    ...(depth === "all" ? [] : [`--max-count=${depth}`]),
+    "HEAD",
+  ])
+    .split("\n")
+    .filter(Boolean)
+    // rev-list is newest first; oldest first keeps a finding on the commit
+    // where it first appears in the scanned window.
+    .reverse();
+
+  const records: BlobRecord[] = [];
+  const seen = new Set<string>();
+  for (const commit of commits) {
+    // `-m --first-parent` also diffs a merge against its first parent, so a
+    // conflict resolution that adds a secret is scanned; the branch commits
+    // are in rev-list themselves, and path+blob dedupe hides the overlap.
+    const raw = git(root, [
+      "diff-tree", "-r", "-m", "--first-parent", "--root", "--no-commit-id", "--raw", "-z", commit,
+    ]);
+    for (const { path, sha } of parseRawDiff(raw)) {
+      const abs = join(base, relative(from, join(root, path)));
+      if (!isScannableFile(basename(abs)) || (include && !include(abs))) continue;
+      const id = `${abs}\0${sha}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      records.push({ path: abs, sha, commit });
+    }
+  }
+  if (records.length === 0) return [];
+
+  const shas = [...new Set(records.map((record) => record.sha))];
+  const sizes = new Map<string, number>();
+  for (const line of gitBuffer(root, ["cat-file", "--batch-check"], `${shas.join("\n")}\n`).toString("utf8").split("\n")) {
+    const [sha, type, size] = line.split(" ");
+    if (type === "blob" && sha !== undefined && size !== undefined) sizes.set(sha, Number(size));
+  }
+
+  const files: HistoryFile[] = [];
+  let chunk: BlobRecord[] = [];
+  let chunkShas = new Set<string>();
+  let chunkBytes = 0;
+  const flush = (): void => {
+    if (chunk.length === 0) return;
+    const contents = parseBatchOutput(
+      gitBuffer(root, ["cat-file", "--batch"], `${[...chunkShas].join("\n")}\n`),
+    );
+    for (const record of chunk) {
+      const source = contents.get(record.sha);
+      if (source === undefined) continue;
+      files.push({ path: record.path, source, commit: record.commit });
+    }
+    chunk = [];
+    chunkShas = new Set();
+    chunkBytes = 0;
+  };
+  for (const record of records) {
+    const size = sizes.get(record.sha);
+    if (size === undefined || size > MAX_HISTORY_BLOB) continue;
+    if (chunkBytes + size > HISTORY_CHUNK && chunk.length > 0) flush();
+    chunk.push(record);
+    chunkShas.add(record.sha);
+    chunkBytes += size;
+  }
+  flush();
   return files;
 }
 

@@ -7,7 +7,7 @@ import { scanTextWithFingerprints, diffExample, isScannableFile, type Fingerprin
 import { applyBaseline, baselineFromLeaks, loadBaseline, type Baseline } from "./baseline.js";
 import { sarifFromLeaks } from "./sarif.js";
 import { isExcludedPath, isIgnoredPath, loadIgnoreRules, loadSchema, loadEnvEntries, readTextFile, walkScanFiles } from "./project.js";
-import { changedScanFiles, stagedScanFiles } from "./git.js";
+import { changedScanFiles, historyScanFiles, stagedScanFiles } from "./git.js";
 import { loadWorkspace } from "./workspace.js";
 import { readStdin } from "./stdin.js";
 import { defaultSchemaName, schemaFromEnv } from "./init.js";
@@ -24,7 +24,7 @@ Nothing is uploaded. There is no cloud.
 
 Usage:
   envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json | --github] [--workspace]
-  envsentinel scan [dir | -] [--exclude path]... [--staged | --since ref] [--entropy] [--json | --sarif | --github] [--baseline file | --write-baseline file]
+  envsentinel scan [dir | -] [--exclude path]... [--staged | --since ref | --history [--depth n]] [--entropy] [--json | --sarif | --github] [--baseline file | --write-baseline file]
   envsentinel example [--schema file] [-o .env.example] [--check] [--workspace]
   envsentinel types [--schema file] [-o env.d.ts] [--check] [--workspace]
   envsentinel diff [--example .env.example] [--env .env] [--json] [--workspace]
@@ -66,6 +66,12 @@ scan:
   --since scans only the working-tree files that differ from a git ref
   (committed, staged, or not; deletions are skipped); it cannot be
   combined with --staged or a target.
+  --history scans every blob touched by the last --depth commits reachable
+  from HEAD (default 100; --depth all for the whole history), oldest first,
+  instead of the working tree. A finding reports the oldest scanned commit
+  that still contains it, so a secret deleted from the tree is still found.
+  It cannot be combined with --staged, --since, or a target, and a shallow
+  clone only has the commits it fetched.
   --entropy also flags long random-looking values assigned to credential-
   like keys (a heuristic, off by default).
   A target of - reads stdin instead of a file (reported as <stdin>); it
@@ -344,6 +350,21 @@ function printAnnotations(report: CheckReport, file: string): void {
 }
 
 /**
+ * One finding per file, kind, and line fingerprint. Across a file's history
+ * the same secret line repeats; the first kept occurrence (history is scanned
+ * oldest first) carries the commit where it first appears.
+ */
+function uniqueLeaks(leaks: FingerprintedLeak[]): FingerprintedLeak[] {
+  const seen = new Set<string>();
+  return leaks.filter((leak) => {
+    const id = `${leak.file}\u0000${leak.kind}\u0000${leak.fingerprint}`;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}
+
+/**
  * One line per doctor check: ok/skipped on stdout, warn/error on stderr (the
  * same split as printCheck), with indented hints under the check they belong
  * to and a final summary.
@@ -527,8 +548,8 @@ const COMMAND_FLAGS: Record<string, FlagSpec> = {
     booleans: ["--strict", "--strict-file", "--fix", "--json", "--github", "--workspace"],
   },
   scan: {
-    values: ["--baseline", "--write-baseline", "--exclude", "--since"],
-    booleans: ["--json", "--sarif", "--github", "--workspace", "--staged", "--entropy"],
+    values: ["--baseline", "--write-baseline", "--exclude", "--since", "--depth"],
+    booleans: ["--json", "--sarif", "--github", "--workspace", "--staged", "--entropy", "--history"],
   },
   example: { values: ["--schema", "-o", "--out"], booleans: ["--check", "--workspace"] },
   types: { values: ["--schema", "-o", "--out"], booleans: ["--check", "--workspace"] },
@@ -737,8 +758,29 @@ export function run(argv: string[], cwd = process.cwd()): number {
       const stdin = positional === "-";
       const staged = has("--staged");
       const since = flag("--since");
+      const history = has("--history");
+      const depthRaw = flag("--depth");
+      if (depthRaw !== undefined && !history) {
+        throw new Error("--depth requires --history");
+      }
+      let depth: number | "all" = 100;
+      if (depthRaw === "all") depth = "all";
+      else if (depthRaw !== undefined) {
+        const parsedDepth = Number(depthRaw);
+        // A plain integer git can read back: no "1e+21", no leading "-".
+        if (!/^\d+$/.test(depthRaw) || !Number.isSafeInteger(parsedDepth) || parsedDepth < 1) {
+          throw new Error(`invalid --depth: ${depthRaw} (expected a positive integer or "all")`);
+        }
+        depth = parsedDepth;
+      }
       if (staged && since !== undefined) {
         throw new Error("choose one of --staged or --since");
+      }
+      if (history && staged) {
+        throw new Error("choose one of --staged or --history");
+      }
+      if (history && since !== undefined) {
+        throw new Error("choose one of --since or --history");
       }
       if (staged && parsed.positionals.length > 0) {
         throw new Error("--staged cannot be combined with a scan target");
@@ -746,16 +788,19 @@ export function run(argv: string[], cwd = process.cwd()): number {
       if (since !== undefined && parsed.positionals.length > 0) {
         throw new Error("--since cannot be combined with a scan target");
       }
+      if (history && parsed.positionals.length > 0) {
+        throw new Error("--history cannot be combined with a scan target");
+      }
       const excludes = all("--exclude").map((path) => resolve(cwd, path));
       if (stdin && excludes.length > 0) {
         throw new Error("scan - cannot be combined with --exclude");
       }
       const target = resolve(cwd, positional ?? ".");
-      if (!stdin && !staged && since === undefined && !existsSync(target)) {
+      if (!stdin && !staged && since === undefined && !history && !existsSync(target)) {
         console.error(`scan target not found: ${positional ?? "."}`);
         return 1;
       }
-      const stat = stdin || staged || since !== undefined ? undefined : statSync(target);
+      const stat = stdin || staged || since !== undefined || history ? undefined : statSync(target);
       if (stat && !stat.isDirectory() && !stat.isFile()) {
         // Reading a FIFO, socket, or device can block forever.
         console.error(`scan target is not a file or directory: ${positional ?? "."}`);
@@ -767,7 +812,7 @@ export function run(argv: string[], cwd = process.cwd()): number {
       // always scanned.
       const ignoreBase = stdin
         ? undefined
-        : staged || since !== undefined
+        : staged || since !== undefined || history
           ? cwd
           : stat?.isDirectory()
             ? target
@@ -776,11 +821,12 @@ export function run(argv: string[], cwd = process.cwd()): number {
       const entropy = has("--entropy");
       let scanned = 0;
       const leaks: FingerprintedLeak[] = [];
-      const scanSource = (label: string, source: string): void => {
+      const scanSource = (label: string, source: string, commit?: string): void => {
         // Count what was actually read: an unreadable file in the tree is not
         // a scanned file, matching the MCP tool's accounting.
         scanned += 1;
-        leaks.push(...scanTextWithFingerprints(label, source, { entropy }));
+        const found = scanTextWithFingerprints(label, source, { entropy });
+        leaks.push(...(commit === undefined ? found : found.map((leak) => ({ ...leak, commit }))));
       };
       if (stdin) {
         scanSource("<stdin>", readStdin());
@@ -802,6 +848,15 @@ export function run(argv: string[], cwd = process.cwd()): number {
             continue;
           }
           scanSource(relative(cwd, file) || file, source);
+        }
+      } else if (history) {
+        const files = historyScanFiles(
+          cwd,
+          depth,
+          (file) => !isExcludedPath(file, excludes) && !isIgnoredPath(file, ignoreRules),
+        );
+        for (const file of files) {
+          scanSource(relative(cwd, file.path) || file.path, file.source, file.commit);
         }
       } else {
         const files = (
@@ -828,25 +883,30 @@ export function run(argv: string[], cwd = process.cwd()): number {
           scanSource(relative(cwd, file) || file, source);
         }
       }
+      // History revisits the same file many times; one finding per file, kind,
+      // and line content (the fingerprint) keeps the report and the baseline
+      // readable. The first occurrence is the oldest scanned commit.
+      const findings = history ? uniqueLeaks(leaks) : leaks;
       if (writeBaselineName !== undefined) {
-        const content = `${JSON.stringify(baselineFromLeaks(leaks), null, 2)}\n`;
+        const content = `${JSON.stringify(baselineFromLeaks(findings), null, 2)}\n`;
         if (writeBaselineName === "-") {
           console.log(content.replace(/\n$/, ""));
           return 0;
         }
         writeOutput(cwd, writeBaselineName, content);
-        console.log(`wrote ${writeBaselineName} (${leaks.length} finding(s))`);
+        console.log(`wrote ${writeBaselineName} (${findings.length} finding(s))`);
         return 0;
       }
       const { kept, suppressed } = baseline
-        ? applyBaseline(leaks, baseline)
-        : { kept: leaks, suppressed: 0 };
+        ? applyBaseline(findings, baseline)
+        : { kept: findings, suppressed: 0 };
       // --json / --sarif promise one machine-readable object on stdout and
       // nothing on stderr, so the human lines are suppressed for either.
       // --github is the same contract, with workflow commands instead.
       if (github) {
         for (const leak of kept) {
-          const message = `${leak.kind}${leak.key !== undefined ? ` (${leak.key})` : ""}`;
+          const at = leak.commit !== undefined ? ` at ${leak.commit.slice(0, 7)}` : "";
+          const message = `${leak.kind}${leak.key !== undefined ? ` (${leak.key})` : ""}${at}`;
           console.log(
             `::error file=${escapeAnnotationProperty(leak.file)},line=${leak.line},title=envsentinel::${escapeAnnotation(message)}`,
           );
@@ -855,7 +915,8 @@ export function run(argv: string[], cwd = process.cwd()): number {
       }
       if (!json && !sarif) {
         for (const leak of kept) {
-          console.error(`secret  ${leak.file}:${leak.line}  ${leak.kind}${leak.key ? `  (${leak.key})` : ""}`);
+          const at = leak.commit !== undefined ? `  @${leak.commit.slice(0, 7)}` : "";
+          console.error(`secret  ${leak.file}:${leak.line}  ${leak.kind}${leak.key ? `  (${leak.key})` : ""}${at}`);
         }
         if (suppressed > 0) console.error(`baselined  ${suppressed} known finding(s)`);
       }
@@ -866,11 +927,12 @@ export function run(argv: string[], cwd = process.cwd()): number {
       if (json) {
         // The fingerprint is for baseline matching and stays out of the report,
         // like the value itself.
-        const reported = kept.map(({ file, line, kind, key }) => ({
+        const reported = kept.map(({ file, line, kind, key, commit }) => ({
           file,
           line,
           kind,
           ...(key !== undefined ? { key } : {}),
+          ...(commit !== undefined ? { commit } : {}),
         }));
         console.log(
           JSON.stringify(
