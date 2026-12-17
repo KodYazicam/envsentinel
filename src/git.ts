@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { join, relative, resolve } from "node:path";
+import { realpathSync } from "node:fs";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
 /**
  * Read files from the git index instead of the working tree, for
@@ -107,4 +108,57 @@ export function stagedScanFiles(cwd: string): StagedFile[] {
     });
   }
   return files;
+}
+
+export interface GitFileState {
+  /** Whether the index tracks the path. */
+  tracked: boolean;
+  /** Whether an ignore rule matches the path. */
+  ignored: boolean;
+}
+
+/**
+ * Tracked/ignored state of one path, for `doctor`. undefined when git is not
+ * installed, the directory is not a work tree, or the file lives outside it,
+ * so a caller can report "not a git repository" instead of guessing.
+ */
+export function gitFileState(cwd: string, file: string): GitFileState | undefined {
+  // git canonicalises a symlinked working directory in --show-toplevel, so a
+  // non-canonical cwd would make every path look like it leaves the repo.
+  let base = resolve(cwd);
+  try {
+    base = realpathSync(base);
+  } catch {
+    // Keep the resolved spelling when the directory cannot be canonicalised.
+  }
+  if (!hasGit()) return undefined;
+  let root: string;
+  try {
+    if (git(base, ["rev-parse", "--is-inside-work-tree"]).trim() !== "true") return undefined;
+    root = git(base, ["rev-parse", "--show-toplevel"]).trim();
+  } catch {
+    return undefined;
+  }
+  // Git paths are forward-slash even on Windows, and a path outside the
+  // repository has no index entry or ignore rule to consult.
+  const rel = relative(root, resolve(base, file)).split(sep).join("/");
+  if (!rel || rel.startsWith("..") || isAbsolute(rel)) return undefined;
+  const succeeds = (args: string[]): boolean => {
+    try {
+      git(root, args);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  return {
+    // ":(literal)" disables pathspec globbing, so a file named "a*b.env" is
+    // matched exactly instead of as a pattern. check-ignore takes pathnames,
+    // not pathspecs, so it already reads the argument literally.
+    tracked: succeeds(["ls-files", "--error-unmatch", "--", `:(literal)${rel}`]),
+    // --no-index checks the ignore rules themselves: by default a tracked
+    // path is never reported as ignored, which would hide a rule that only
+    // starts applying after `git rm --cached`.
+    ignored: succeeds(["check-ignore", "-q", "--no-index", "--", rel]),
+  };
 }

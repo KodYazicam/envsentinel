@@ -11,6 +11,7 @@ import { changedScanFiles, stagedScanFiles } from "./git.js";
 import { loadWorkspace } from "./workspace.js";
 import { readStdin } from "./stdin.js";
 import { defaultSchemaName, schemaFromEnv } from "./init.js";
+import { runDoctor, type DoctorReport } from "./doctor.js";
 import { invokedDirectly } from "./main.js";
 import { packageVersion } from "./version.js";
 
@@ -18,7 +19,7 @@ function help(): string {
   return `
 envsentinel — validate env files, scan secrets, generate types
 
-One JSON schema drives six commands: check, scan, example, types, diff, init.
+One JSON schema drives the CLI: check, scan, example, types, diff, init, doctor.
 Nothing is uploaded. There is no cloud.
 
 Usage:
@@ -28,6 +29,7 @@ Usage:
   envsentinel types [--schema file] [-o env.d.ts] [--check] [--workspace]
   envsentinel diff [--example .env.example] [--env .env] [--json] [--workspace]
   envsentinel init [--env .env] [-o env.schema.json] [--force]
+  envsentinel doctor [--schema file] [--env file] [--example file] [--types file] [--json] [--scan] [--strict]
   envsentinel mcp
 
 MCP:
@@ -101,6 +103,16 @@ init:
   a key become its description. Values are never copied into the schema.
   Refuses to overwrite an existing file unless --force is passed; -o -
   prints the schema to stdout.
+
+doctor:
+  Runs a project health check without changing anything: the schema
+  loads, the env file parses and validates against it (file content only;
+  process.env is not filled in), .env is not tracked by git and is
+  ignored, and .env.example / env.d.ts are current when present.
+  --scan also scans the tree for leaked secrets (the skip list and
+  .envsentinelignore apply). Warnings do not fail the run unless
+  --strict is set. --json prints one object ({ ok, checks }) with no
+  env values.
 
 License: Apache-2.0.
 https://github.com/KodYazicam/envsentinel
@@ -330,6 +342,35 @@ function printAnnotations(report: CheckReport, file: string): void {
   }
 }
 
+/**
+ * One line per doctor check: ok/skipped on stdout, warn/error on stderr (the
+ * same split as printCheck), with indented hints under the check they belong
+ * to and a final summary.
+ */
+function printDoctor(report: DoctorReport): void {
+  const width = Math.max(4, ...report.checks.map((check) => check.id.length));
+  const indent = " ".repeat(10 + width);
+  for (const check of report.checks) {
+    const print = check.status === "ok" || check.status === "skipped" ? console.log : console.error;
+    print(`${check.status.padEnd(7)} ${check.id.padEnd(width)}  ${check.message}`);
+    for (const detail of check.details ?? []) print(`${indent}${detail}`);
+  }
+  const errors = report.checks.filter((check) => check.status === "error").length;
+  const warnings = report.checks.filter((check) => check.status === "warn").length;
+  if (errors === 0 && warnings === 0) {
+    console.log("ok  project looks healthy");
+    return;
+  }
+  const summary = [
+    errors > 0 ? `${errors} error${errors === 1 ? "" : "s"}` : "",
+    warnings > 0 ? `${warnings} warning${warnings === 1 ? "" : "s"}` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+  if (report.ok) console.log(`ok  ${summary}`);
+  else console.error(`error  ${summary}`);
+}
+
 function checkOptions(flag: (name: string, fallback?: string) => string | undefined, has: (name: string) => boolean): CheckOptions {
   return {
     schema: flag("--schema"),
@@ -459,6 +500,10 @@ const COMMAND_FLAGS: Record<string, FlagSpec> = {
   types: { values: ["--schema", "-o", "--out"], booleans: ["--check", "--workspace"] },
   diff: { values: ["--example", "--env"], booleans: ["--workspace", "--json"] },
   init: { values: ["--env", "-o", "--out"], booleans: ["--force"] },
+  doctor: {
+    values: ["--schema", "--env", "--example", "--types"],
+    booleans: ["--json", "--scan", "--strict"],
+  },
 };
 
 interface ParsedArgv {
@@ -862,6 +907,20 @@ export function run(argv: string[], cwd = process.cwd()): number {
       }
       console.log(`wrote ${out}`);
       return 0;
+    }
+
+    if (cmd === "doctor") {
+      const report = runDoctor(cwd, {
+        schema: flag("--schema"),
+        env: flag("--env"),
+        example: flag("--example"),
+        types: flag("--types"),
+        scan: has("--scan"),
+        strict: has("--strict"),
+      });
+      if (has("--json")) console.log(JSON.stringify(report, null, 2));
+      else printDoctor(report);
+      return report.ok ? 0 : 1;
     }
 
     console.error(`unknown command: ${cmd}`);
