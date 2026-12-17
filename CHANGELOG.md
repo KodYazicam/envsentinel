@@ -5,6 +5,61 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.0] - 2026-12-17
+
+An entropy, ignore-file, and CI-action release. The `--entropy` fallback now
+reads structured assignments (YAML, JSON, TOML, log lines) and single-line JSON
+objects instead of only `.env`-style pairs, and a dotted or hyphenated key such
+as `db.password` or `x-api-key` now counts as credential-shaped. A committed
+`.envsentinelignore` shares one reviewable skip list between the CLI, the MCP
+server, and the action, and the GitHub Action gains the `entropy` and `since`
+scan inputs, so the two flags added in v1.6.0 are reachable from CI as well.
+
+Related: [#122 - feat(scan): read structured assignments in the entropy heuristic](https://github.com/KodYazicam/envsentinel/pull/122), [#124 - feat(action): forward scan --entropy and --since](https://github.com/KodYazicam/envsentinel/pull/124), [#126 - feat(scan): committed ignore file (.envsentinelignore)](https://github.com/KodYazicam/envsentinel/pull/126).
+
+### Added
+
+- The `--entropy` heuristic reads every assignment on a line, in source
+  order: `.env`-style `KEY=value` through the env parser (`export`, quotes,
+  escapes, inline comments), one structured `key: value` / `key = value`
+  assignment (YAML, JSON property, TOML, log line) with an optional list dash
+  and a quoted or dotted key, and every `"key": "value"` pair when a JSON
+  object sits on one line. The value half is re-parsed by the env parser, so
+  quoting, escapes, and inline comments behave exactly like a `.env` value. A
+  leak is attributed to the variable name only when the line holds exactly one
+  assignment; the entropy fallback reports the first credential-looking pair,
+  at most one finding per line, and provider patterns still win.
+  ([#122](https://github.com/KodYazicam/envsentinel/pull/122), closes
+  [#121](https://github.com/KodYazicam/envsentinel/issues/121))
+- `looksLikeSecretKey` treats any non-alphanumeric character as a word
+  separator instead of only `_`. Env-style names (letters, digits, `_`) keep
+  their exact previous behavior, while `db.password`, `x-api-key`, and
+  `spring.datasource.password` are now recognized as secret keys - and `init`
+  marks those keys as secret too.
+  ([#122](https://github.com/KodYazicam/envsentinel/pull/122), closes
+  [#121](https://github.com/KodYazicam/envsentinel/issues/121))
+- The GitHub Action gains two optional inputs: `entropy` (appends
+  `--entropy` to the scan) and `since` (scans `--since <ref>` and drops the
+  `.` target, which the CLI refuses together with `--since`). The README
+  action-input table documents both, and the CI smoke test passes
+  `entropy: true` and `since: HEAD` so both code paths run in the `action`
+  job.
+  ([#124](https://github.com/KodYazicam/envsentinel/pull/124), closes
+  [#123](https://github.com/KodYazicam/envsentinel/issues/123))
+- A committed `.envsentinelignore` at the scan root is now honoured: one
+  pattern per line (blank lines and `#` comments ignored), matched against the
+  leading path segments with `*` inside one segment - the same matcher as
+  workspace globs - so `fixtures` ignores the directory and everything below
+  it. Paths outside the base never match and the base itself is never ignored.
+  The rules apply to directory walks and to `--staged` / `--since` (read from
+  the current directory), an explicitly named file is always scanned,
+  `--exclude` adds to the file instead of replacing it, and the MCP
+  `scan_secrets` tool reads the same file from its `root`.
+  ([#126](https://github.com/KodYazicam/envsentinel/pull/126), closes
+  [#125](https://github.com/KodYazicam/envsentinel/issues/125))
+
+**Full changelog:** [v1.7.0...v1.8.0](https://github.com/KodYazicam/envsentinel/compare/v1.7.0...v1.8.0)
+
 ## [1.7.0] - 2026-12-16
 
 An MCP and scanner release with two parser/CLI fixes. The MCP server gains
