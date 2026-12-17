@@ -415,6 +415,14 @@ describe.skipIf(!gitAvailable)("gitFileState", () => {
     expect(gitFileState(dir, ".env")).toEqual({ tracked: true, ignored: true });
   });
 
+  it("treats a repository entry that starts with dots as inside", () => {
+    const dir = gitRepo();
+    writeFileSync(join(dir, "..env"), "A=1\n");
+    writeFileSync(join(dir, ".gitignore"), "..env\n");
+    // "..env" is a file name, not the parent directory.
+    expect(gitFileState(dir, "..env")).toEqual({ tracked: false, ignored: true });
+  });
+
   it("returns undefined outside a work tree or outside the repository", () => {
     expect(gitFileState(temp("no-repo"), ".env")).toBeUndefined();
 

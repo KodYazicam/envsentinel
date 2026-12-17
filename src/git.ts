@@ -142,7 +142,9 @@ export function gitFileState(cwd: string, file: string): GitFileState | undefine
   // Git paths are forward-slash even on Windows, and a path outside the
   // repository has no index entry or ignore rule to consult.
   const rel = relative(root, resolve(base, file)).split(sep).join("/");
-  if (!rel || rel.startsWith("..") || isAbsolute(rel)) return undefined;
+  // A path outside the repository has no index entry or ignore rule to
+  // consult; a name that only starts with dots is inside.
+  if (!rel || rel === ".." || rel.startsWith("../") || isAbsolute(rel)) return undefined;
   const succeeds = (args: string[]): boolean => {
     try {
       git(root, args);
