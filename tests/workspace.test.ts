@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -109,8 +109,31 @@ describe("loadWorkspace", () => {
     ["non-string package", { packages: [1] }, /"packages" must be a non-empty array/],
     ["blank package", { packages: ["  "] }, /"packages" must be a non-empty array/],
     ["absolute package", { packages: ["/apps/*"] }, /package pattern must be relative/],
+    ["parent package", { packages: ["../outside"] }, /package pattern must stay inside the workspace/],
+    ["parent segment", { packages: ["apps/../packages"] }, /package pattern must stay inside the workspace/],
     ["no matches", { packages: ["nope/*"] }, /no packages matched/],
   ];
+
+  it("rejects a package that resolves outside the workspace through a symlink", () => {
+    const root = monorepo();
+    const outside = temp("workspace-outside");
+    symlinkSync(outside, join(root, "linked"), "dir");
+    writeFileSync(
+      join(root, "envsentinel.workspace.json"),
+      JSON.stringify({ packages: ["linked"] }),
+    );
+    expect(() => loadWorkspace(root)).toThrow(/package resolves outside the workspace/);
+  });
+
+  it("allows a symlink that stays inside the workspace", () => {
+    const root = monorepo();
+    symlinkSync(join(root, "apps", "api"), join(root, "alias"), "dir");
+    writeFileSync(
+      join(root, "envsentinel.workspace.json"),
+      JSON.stringify({ packages: ["alias"] }),
+    );
+    expect(loadWorkspace(root).packages).toEqual([join(root, "alias")]);
+  });
 
   it.each(invalid)("rejects %s", (_label, config, message) => {
     const root = monorepo();
@@ -196,6 +219,22 @@ describe("cli --workspace", () => {
     expect(result.code).toBe(1);
     expect(result.err.join("\n")).toContain("missing  B");
     expect(result.out.join("\n")).toContain("# apps/web");
+  });
+
+  it("refuses a package that escapes the workspace before writing outside it", () => {
+    const root = monorepo();
+    const outside = temp("workspace-escape");
+    writeSchema(outside, { A: { type: "string", default: "1" } });
+    symlinkSync(outside, join(root, "linked"), "dir");
+    writeFileSync(
+      join(root, "envsentinel.workspace.json"),
+      JSON.stringify({ packages: ["linked"] }),
+    );
+
+    const result = capture(() => run(["check", "--workspace", "--fix"], root));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("package resolves outside the workspace");
+    expect(existsSync(join(outside, ".env"))).toBe(false);
   });
 
   it("rejects --workspace on commands that do not support it", () => {
