@@ -90,7 +90,10 @@ scan:
 example / types:
   Generate .env.example / env.d.ts from the schema. -o - prints to stdout.
   --check reports whether the output file is current instead of writing it
-  (exit 1 when it is stale or missing). Writing over an env file is refused.
+  (exit 1 when it is stale or missing). Example placeholders honor pattern,
+  length, enum, and numeric bounds; a required field whose constraints no
+  placeholder can satisfy is an error (set a matching default). Writing
+  over an env file is refused.
 
 diff:
   Compares .env with .env.example: a key missing from .env fails the run,

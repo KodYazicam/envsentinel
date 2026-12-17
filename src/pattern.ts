@@ -1,0 +1,519 @@
+/**
+ * A tiny, bounded regex sampler.
+ *
+ * `example` has to write a placeholder that the schema will accept, but a
+ * field can be constrained by a `pattern` that no fixed placeholder can
+ * satisfy (`^[A-Z]{3}$`). This module parses the common regular-expression
+ * syntax and generates a handful of matching strings, so the caller can pick
+ * one that also fits the length bounds and the field type.
+ *
+ * It is deliberately not a regex engine and not a general-purpose generator:
+ * lookarounds, backreferences, and unicode property escapes are unsupported
+ * (an empty list is returned), generation is capped, and every sample is
+ * verified with the real RegExp before it is returned.
+ */
+
+interface EmptyNode {
+  kind: "empty";
+}
+
+interface CharsNode {
+  kind: "chars";
+  chars: string[];
+}
+
+interface SequenceNode {
+  kind: "seq";
+  nodes: RegexNode[];
+}
+
+interface AlternationNode {
+  kind: "alt";
+  options: RegexNode[];
+}
+
+interface RepeatNode {
+  kind: "repeat";
+  node: RegexNode;
+  min: number;
+  max: number | undefined;
+}
+
+type RegexNode = EmptyNode | CharsNode | SequenceNode | AlternationNode | RepeatNode;
+
+const EMPTY: EmptyNode = { kind: "empty" };
+
+const DIGITS = ["0", "1", "9"];
+const WORD = ["a", "z", "A", "Z", "0", "9", "_"];
+const NON_DIGITS = ["a", "x", "_"];
+const NON_WORD = ["-", ".", " "];
+const WHITESPACE = [" "];
+const NON_WHITESPACE = ["x", "a", "0"];
+const ANY_CHAR = ["x", "a", "0", "_", "-"];
+
+/** Hard cap on one generated sample; a schema cannot ask for an unbounded blob. */
+const MAX_SAMPLE_LENGTH = 4096;
+/** Repetitions generated per quantifier; enough to reach a typical minLength. */
+const MAX_REPEAT = 64;
+
+class UnsupportedPattern extends Error {}
+
+function charNode(char: string): CharsNode {
+  return { kind: "chars", chars: [char] };
+}
+
+/** One representative character for an escape inside a character class. */
+function classEscape(char: string): string {
+  switch (char) {
+    case "d":
+      return "0";
+    case "D":
+      return "a";
+    case "w":
+      return "a";
+    case "W":
+      return "-";
+    case "s":
+      return " ";
+    case "S":
+      return "x";
+    case "n":
+      return "\n";
+    case "r":
+      return "\r";
+    case "t":
+      return "\t";
+    case "f":
+      return "\f";
+    case "v":
+      return "\v";
+    case "0":
+      return "\0";
+    default:
+      return char;
+  }
+}
+
+class Parser {
+  private pos = 0;
+
+  constructor(private readonly source: string) {}
+
+  parse(): RegexNode {
+    const node = this.alternation();
+    if (this.pos !== this.source.length) throw new UnsupportedPattern();
+    return node;
+  }
+
+  private peek(): string | undefined {
+    return this.source[this.pos];
+  }
+
+  private alternation(): RegexNode {
+    const options = [this.sequence()];
+    while (this.peek() === "|") {
+      this.pos += 1;
+      options.push(this.sequence());
+    }
+    return options.length === 1 ? options[0] : { kind: "alt", options };
+  }
+
+  private sequence(): RegexNode {
+    const nodes: RegexNode[] = [];
+    while (this.pos < this.source.length && this.peek() !== "|" && this.peek() !== ")") {
+      nodes.push(this.term());
+    }
+    if (nodes.length === 0) return EMPTY;
+    return nodes.length === 1 ? nodes[0] : { kind: "seq", nodes };
+  }
+
+  private term(): RegexNode {
+    return this.quantifier(this.atom());
+  }
+
+  private atom(): RegexNode {
+    const char = this.peek();
+    if (char === undefined) throw new UnsupportedPattern();
+    if (char === "(") return this.group();
+    if (char === "[") return this.charClass();
+    if (char === ".") {
+      this.pos += 1;
+      return { kind: "chars", chars: ANY_CHAR };
+    }
+    if (char === "^" || char === "$") {
+      this.pos += 1;
+      return EMPTY;
+    }
+    if (char === "\\") return this.escape();
+    if (char === "*" || char === "+" || char === "?") throw new UnsupportedPattern();
+    if (char === ")") throw new UnsupportedPattern();
+    this.pos += 1;
+    return charNode(char);
+  }
+
+  private group(): RegexNode {
+    this.pos += 1; // (
+    if (this.peek() === "?") {
+      this.pos += 1;
+      const next = this.peek();
+      if (next === ":") {
+        this.pos += 1;
+      } else if (next === "=" || next === "!") {
+        // Lookahead: the generated text would not be guaranteed to match.
+        throw new UnsupportedPattern();
+      } else if (next === "<") {
+        this.pos += 1;
+        const after = this.peek();
+        if (after === "=" || after === "!") throw new UnsupportedPattern();
+        const end = this.source.indexOf(">", this.pos);
+        if (end < 0) throw new UnsupportedPattern();
+        this.pos = end + 1;
+      } else {
+        // Inline modifiers, either `(?i)` or `(?i:...)`.
+        const match = /^[ims-]+(?::|\))/.exec(this.source.slice(this.pos));
+        if (!match) throw new UnsupportedPattern();
+        this.pos += match[0].length;
+        if (match[0].endsWith(")")) return EMPTY;
+      }
+    }
+    const inner = this.alternation();
+    if (this.peek() !== ")") throw new UnsupportedPattern();
+    this.pos += 1;
+    return inner;
+  }
+
+  private escape(): RegexNode {
+    this.pos += 1; // backslash
+    const char = this.peek();
+    if (char === undefined) throw new UnsupportedPattern();
+    this.pos += 1;
+    switch (char) {
+      case "d":
+        return { kind: "chars", chars: DIGITS };
+      case "D":
+        return { kind: "chars", chars: NON_DIGITS };
+      case "w":
+        return { kind: "chars", chars: WORD };
+      case "W":
+        return { kind: "chars", chars: NON_WORD };
+      case "s":
+        return { kind: "chars", chars: WHITESPACE };
+      case "S":
+        return { kind: "chars", chars: NON_WHITESPACE };
+      case "n":
+        return charNode("\n");
+      case "r":
+        return charNode("\r");
+      case "t":
+        return charNode("\t");
+      case "f":
+        return charNode("\f");
+      case "v":
+        return charNode("\v");
+      case "0":
+        return charNode("\0");
+      case "b":
+      case "B":
+        return EMPTY;
+      case "x": {
+        const hex = this.source.slice(this.pos, this.pos + 2);
+        if (!/^[0-9a-fA-F]{2}$/.test(hex)) throw new UnsupportedPattern();
+        this.pos += 2;
+        return charNode(String.fromCharCode(Number.parseInt(hex, 16)));
+      }
+      case "u": {
+        // The `u` flag is never set on envsentinel patterns, so `\u{...}` is
+        // not a code point escape here; sampling it as one would be wrong.
+        if (this.peek() === "{") throw new UnsupportedPattern();
+        const hex = this.source.slice(this.pos, this.pos + 4);
+        if (!/^[0-9a-fA-F]{4}$/.test(hex)) throw new UnsupportedPattern();
+        this.pos += 4;
+        return charNode(String.fromCharCode(Number.parseInt(hex, 16)));
+      }
+      case "c": {
+        const letter = this.peek();
+        if (!letter || !/[A-Za-z]/.test(letter)) throw new UnsupportedPattern();
+        this.pos += 1;
+        return charNode(String.fromCharCode(letter.toUpperCase().charCodeAt(0) - 64));
+      }
+      default:
+        // Backreferences and unicode property escapes cannot be sampled.
+        if (/[1-9]/.test(char) || char === "k" || char === "p" || char === "P") {
+          throw new UnsupportedPattern();
+        }
+        return charNode(char);
+    }
+  }
+
+  private charClass(): RegexNode {
+    if (this.source.startsWith("[^]", this.pos)) {
+      this.pos += 3;
+      return { kind: "chars", chars: ANY_CHAR };
+    }
+    this.pos += 1; // [
+    let negated = false;
+    if (this.peek() === "^") {
+      negated = true;
+      this.pos += 1;
+    }
+    const singles: string[] = [];
+    const ranges: Array<[string, string]> = [];
+    let first = true;
+    while (this.pos < this.source.length && (this.peek() !== "]" || first)) {
+      first = false;
+      const start = this.classChar();
+      if (this.peek() === "-" && this.pos + 1 < this.source.length && this.source[this.pos + 1] !== "]") {
+        this.pos += 1;
+        ranges.push([start, this.classChar()]);
+      } else {
+        singles.push(start);
+      }
+    }
+    if (this.peek() !== "]") throw new UnsupportedPattern();
+    this.pos += 1;
+
+    if (!negated) {
+      const chars = new Set<string>(singles);
+      for (const [from, to] of ranges) {
+        const low = from.codePointAt(0) ?? 0;
+        const high = to.codePointAt(0) ?? 0;
+        if (high < low) throw new UnsupportedPattern();
+        chars.add(from);
+        chars.add(to);
+        for (const probe of ["a", "z", "A", "Z", "0", "9", "_", "-", ".", " "]) {
+          const code = probe.codePointAt(0) ?? 0;
+          if (code >= low && code <= high) chars.add(probe);
+        }
+        if (high - low <= 10) {
+          for (let code = low; code <= high; code += 1) chars.add(String.fromCodePoint(code));
+        }
+      }
+      return { kind: "chars", chars: [...chars].slice(0, 8) };
+    }
+
+    const member = (char: string): boolean => {
+      const code = char.codePointAt(0) ?? 0;
+      if (singles.some((single) => single.codePointAt(0) === code)) return true;
+      return ranges.some(
+        ([from, to]) => code >= (from.codePointAt(0) ?? 0) && code <= (to.codePointAt(0) ?? 0),
+      );
+    };
+    const universe = ["a", "z", "A", "Z", "0", "9", "_", "-", ".", " ", "x", "1", ":", "/"];
+    return { kind: "chars", chars: universe.filter((char) => !member(char)).slice(0, 8) };
+  }
+
+  private classChar(): string {
+    const char = this.peek();
+    if (char === undefined) throw new UnsupportedPattern();
+    this.pos += 1;
+    if (char !== "\\") return char;
+    const escaped = this.peek();
+    if (escaped === undefined) throw new UnsupportedPattern();
+    this.pos += 1;
+    if (escaped === "x") {
+      const hex = this.source.slice(this.pos, this.pos + 2);
+      if (!/^[0-9a-fA-F]{2}$/.test(hex)) throw new UnsupportedPattern();
+      this.pos += 2;
+      return String.fromCharCode(Number.parseInt(hex, 16));
+    }
+    if (escaped === "u") {
+      const hex = this.source.slice(this.pos, this.pos + 4);
+      if (!/^[0-9a-fA-F]{4}$/.test(hex)) throw new UnsupportedPattern();
+      this.pos += 4;
+      return String.fromCharCode(Number.parseInt(hex, 16));
+    }
+    return classEscape(escaped);
+  }
+
+  private quantifier(atom: RegexNode): RegexNode {
+    const char = this.peek();
+    let min: number;
+    let max: number | undefined;
+    if (char === "*") {
+      min = 0;
+      this.pos += 1;
+    } else if (char === "+") {
+      min = 1;
+      this.pos += 1;
+    } else if (char === "?") {
+      min = 0;
+      max = 1;
+      this.pos += 1;
+    } else if (char === "{") {
+      const match = /^\{(\d+)(?:,(\d*))?\}/.exec(this.source.slice(this.pos));
+      // A `{` that is not a quantifier is a literal, handled by the next atom.
+      if (!match) return atom;
+      min = Number(match[1]);
+      max = match[2] === undefined ? min : match[2] === "" ? undefined : Number(match[2]);
+      if (
+        !Number.isSafeInteger(min) ||
+        (max !== undefined && (!Number.isSafeInteger(max) || max < min))
+      ) {
+        throw new UnsupportedPattern();
+      }
+      this.pos += match[0].length;
+    } else {
+      return atom;
+    }
+    // Lazy (`+?`) and possessive (`++`) markers do not change the language.
+    if (this.peek() === "?" || this.peek() === "+") this.pos += 1;
+    return { kind: "repeat", node: atom, min, max };
+  }
+}
+
+function minLength(node: RegexNode): number {
+  switch (node.kind) {
+    case "empty":
+      return 0;
+    case "chars":
+      return 1;
+    case "seq":
+      return node.nodes.reduce((sum, child) => sum + minLength(child), 0);
+    case "alt":
+      return Math.min(...node.options.map(minLength));
+    case "repeat":
+      return node.min * minLength(node.node);
+  }
+}
+
+interface GenerateOptions {
+  minLength: number;
+  maxLength: number;
+  limit: number;
+}
+
+function addUnique(target: string[], value: string, options: GenerateOptions): void {
+  if (value.length > options.maxLength) return;
+  if (!target.includes(value)) target.push(value);
+}
+
+function generateSequence(nodes: RegexNode[], options: GenerateOptions): string[] {
+  let results = [""];
+  for (const node of nodes) {
+    const parts = generate(node, options);
+    const next: string[] = [];
+    for (const prefix of results) {
+      for (const part of parts) {
+        addUnique(next, prefix + part, options);
+        if (next.length >= options.limit) break;
+      }
+      if (next.length >= options.limit) break;
+    }
+    results = next;
+    if (results.length === 0) break;
+  }
+  return results;
+}
+
+function repeatCounts(node: RepeatNode, options: GenerateOptions): number[] {
+  const childMin = minLength(node.node);
+  const counts = new Set<number>();
+  const cap = Math.min(MAX_REPEAT, Math.max(1, options.maxLength));
+  counts.add(Math.min(node.min, cap));
+  if (node.max !== undefined) {
+    counts.add(Math.min(node.max, cap));
+    counts.add(Math.min(node.max, node.min + 1));
+    counts.add(Math.min(node.max, node.min + 2));
+  } else {
+    for (const count of [
+      node.min + 1,
+      node.min + 2,
+      2,
+      3,
+      4,
+      5,
+      10,
+      20,
+      options.minLength,
+      childMin > 0 ? Math.ceil(options.minLength / childMin) : 0,
+    ]) {
+      if (count >= node.min) counts.add(Math.min(count, cap));
+    }
+  }
+  if (options.minLength > 0 && childMin > 0) {
+    counts.add(Math.min(cap, Math.max(node.min, Math.ceil(options.minLength / childMin))));
+  }
+  return [...counts]
+    .filter((count) => count >= node.min && (node.max === undefined || count <= node.max))
+    .sort((a, b) => a - b)
+    .slice(0, 12);
+}
+
+function generate(node: RegexNode, options: GenerateOptions): string[] {
+  switch (node.kind) {
+    case "empty":
+      return [""];
+    case "chars":
+      return node.chars.slice(0, 6);
+    case "alt": {
+      const results: string[] = [];
+      for (const option of node.options) {
+        for (const value of generate(option, options)) {
+          addUnique(results, value, options);
+          if (results.length >= options.limit) return results;
+        }
+      }
+      return results;
+    }
+    case "seq":
+      return generateSequence(node.nodes, options);
+    case "repeat": {
+      const results: string[] = [];
+      const parts = generate(node.node, options);
+      for (const count of repeatCounts(node, options)) {
+        for (const part of parts.slice(0, 3)) {
+          addUnique(results, part.repeat(count), options);
+          if (results.length >= options.limit) return results;
+        }
+      }
+      return results;
+    }
+  }
+}
+
+export interface PatternSampleOptions {
+  /** Shortest sample the caller can use. */
+  minLength?: number;
+  /** Longest sample the caller can use; also bounds generation work. */
+  maxLength?: number;
+  /** Maximum number of samples to return. */
+  limit?: number;
+}
+
+/**
+ * A bounded list of strings that match `pattern`. Empty when the pattern uses
+ * unsupported syntax or cannot be parsed; the caller then falls back to its
+ * own placeholder or reports that no valid value can be generated.
+ */
+export function patternSamples(pattern: string, options: PatternSampleOptions = {}): string[] {
+  const minLength = Math.max(0, options.minLength ?? 0);
+  const maxLength = Math.min(
+    options.maxLength ?? Math.max(256, minLength * 2),
+    MAX_SAMPLE_LENGTH,
+  );
+  if (maxLength < minLength) return [];
+  const limit = Math.max(1, options.limit ?? 32);
+  let node: RegexNode;
+  try {
+    node = new Parser(pattern).parse();
+  } catch {
+    return [];
+  }
+  let regex: RegExp;
+  try {
+    regex = new RegExp(pattern);
+  } catch {
+    return [];
+  }
+  const generated = generate(node, { minLength, maxLength, limit: limit * 4 });
+  const seen = new Set<string>();
+  const samples: string[] = [];
+  for (const value of generated) {
+    if (value.length < minLength || value.length > maxLength) continue;
+    if (!regex.test(value) || seen.has(value)) continue;
+    seen.add(value);
+    samples.push(value);
+    if (samples.length >= limit) break;
+  }
+  return samples;
+}

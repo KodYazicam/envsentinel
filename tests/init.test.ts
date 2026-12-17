@@ -62,11 +62,13 @@ HEX=0x10
     expect(schema.fields.FIRST.type).toBe("number");
   });
 
-  it("marks secret-looking string keys and never copies a value", () => {
+  it("marks secret-looking keys for every inferred type and never copies a value", () => {
     const schema = schemaFromEnv(
-      "API_TOKEN=super-secret-value\nDATABASE_URL=postgres://u:p@h/db\nPUBLIC_NAME=ok\nEMPTY_SECRET=\n",
+      "API_TOKEN=super-secret-value\nAPI_KEY=123\nSECRET_URL=https://example.com\nDATABASE_URL=postgres://u:p@h/db\nPUBLIC_NAME=ok\nEMPTY_SECRET=\n",
     );
     expect(schema.fields.API_TOKEN.secret).toBe(true);
+    expect(schema.fields.API_KEY).toMatchObject({ type: "number", secret: true });
+    expect(schema.fields.SECRET_URL).toMatchObject({ type: "url", secret: true });
     expect(schema.fields.DATABASE_URL.secret).toBeUndefined();
     expect(schema.fields.PUBLIC_NAME.secret).toBeUndefined();
     expect(schema.fields.EMPTY_SECRET).toMatchObject({ secret: true, required: false });
@@ -96,6 +98,25 @@ HEX=0x10
     expect(schema.fields.NAME.description).toBe("just prose");
     expect(JSON.stringify(schema)).not.toContain(secret);
     expect(JSON.stringify(schema)).not.toContain("plain-value");
+  });
+
+  it("drops credential-style colon lines from comments", () => {
+    const schema = schemaFromEnv(
+      "# password: hunter2\nA=1\n" +
+        "# API key: abc123\nB=1\n" +
+        "# token: xyz\nC=1\n" +
+        "# HTTP port: 3000\nD=1\n" +
+        "# just prose\nE=1\n",
+    );
+    for (const key of ["A", "B", "C"] as const) {
+      expect(schema.fields[key].description).toBeUndefined();
+    }
+    expect(schema.fields.D.description).toBe("HTTP port: 3000");
+    expect(schema.fields.E.description).toBe("just prose");
+    const text = JSON.stringify(schema);
+    expect(text).not.toContain("hunter2");
+    expect(text).not.toContain("abc123");
+    expect(text).not.toContain("xyz");
   });
 
   it("never copies a credential embedded in a URL from a comment", () => {

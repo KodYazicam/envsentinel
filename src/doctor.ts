@@ -263,9 +263,20 @@ export function runDoctor(cwd: string, options: DoctorOptions = {}): DoctorRepor
   if (entries !== undefined && isGitCheckedEnv(envName)) checks.push(checkGit(cwd, envName));
 
   if (schema) {
-    checks.push(
-      checkGenerated("example", cwd, exampleName, exampleFromSchema(schema), "envsentinel example", false),
-    );
+    // A schema whose constraints no placeholder can satisfy is reported like
+    // any other broken check instead of aborting the whole doctor report.
+    try {
+      checks.push(
+        checkGenerated("example", cwd, exampleName, exampleFromSchema(schema), "envsentinel example", false),
+      );
+    } catch (error) {
+      checks.push({
+        id: "example",
+        status: "error",
+        message: `cannot generate ${exampleName}`,
+        details: [(error as Error).message],
+      });
+    }
     checks.push(
       checkGenerated(
         "types",

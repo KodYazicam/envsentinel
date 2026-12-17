@@ -115,7 +115,7 @@ envsentinel init --env .env.local -o env.schema.json
 envsentinel init -o -                             # print to stdout
 ```
 
-Types come from the values (`number`, `boolean`, `url`, `email`, `json`, otherwise `string`), keys that look secret get `"secret": true`, and comment lines directly above a key become its `description` (a comment block that contains a secret-shaped token, an assignment, or a URL with embedded credentials is dropped, so a commented-out credential cannot land in the committed schema). Values are **never** copied into the schema: an existing `.env` can hold production secrets while the schema is meant to be committed. An existing schema is only replaced with `--force`, and the env file it reads is never a valid output path: `init --force -o .env` is refused (also through a symlink) instead of replacing the env file with JSON.
+Types come from the values (`number`, `boolean`, `url`, `email`, `json`, otherwise `string`), keys that look secret get `"secret": true` (whatever the inferred type), and comment lines directly above a key become its `description` (a comment block that contains a secret-shaped token, an assignment, a credential-style `key: value` line, or a URL with embedded credentials is dropped, so a commented-out credential cannot land in the committed schema). Values are **never** copied into the schema: an existing `.env` can hold production secrets while the schema is meant to be committed. An existing schema is only replaced with `--force`, and the env file it reads is never a valid output path: `init --force -o .env` is refused (also through a symlink) instead of replacing the env file with JSON.
 
 ## MCP server for AI agents
 
@@ -192,6 +192,8 @@ Field flags:
 - `minLength` / `maxLength` — bounds on the raw value string, like `pattern`, for textual fields (`string`, `url`, `email`, `enum`, `json`; rejected on `number` and `boolean`). Both are non-negative integers with `minLength` <= `maxLength`. A `maxLength` of `0` needs `required: false`, because an empty value counts as missing.
 
 Field metadata is validated when the schema loads: `required` and `secret` must be booleans, `default` and `description` must be strings, `values` is only allowed on `enum` fields, enum values must be unique strings, `min`/`max` are finite numbers only on number fields, and `minLength`/`maxLength` are non-negative integers with `min` <= `max` and `minLength` <= `maxLength`. Generated `.env.example` lines are escaped, so a newline in a name, description, default, or enum value cannot add an assignment.
+
+`example` verifies every placeholder against the same rules `check` uses. It satisfies `pattern`, the length bounds, enum values, and the numeric bounds whenever a matching value can be derived from the pattern; when a required field's constraints cannot be satisfied at all, it fails with the field name and asks for a matching `default` instead of writing an invalid example.
 
 ### JSON Schema import
 

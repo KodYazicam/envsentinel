@@ -174,6 +174,20 @@ describe("doctor checks", () => {
     expect(example?.message).toContain(".env.example: cannot read");
   });
 
+  it("reports a schema whose example constraints cannot be satisfied", () => {
+    const dir = temp("example-impossible");
+    writeSchema(dir, { URL: { type: "url", maxLength: 5 } });
+    writeFileSync(join(dir, ".env"), "URL=https://example.com\n");
+    const report = runDoctor(dir);
+    expect(report.ok).toBe(false);
+    const example = check(report, "example");
+    expect(example?.status).toBe("error");
+    expect(example?.message).toBe("cannot generate .env.example");
+    expect(example?.details?.[0]).toContain("field URL");
+    // The other checks still run: one broken generator does not abort doctor.
+    expect(check(report, "types")?.status).toBe("skipped");
+  });
+
   it("skips a missing types file and fails on a stale one", () => {
     const dir = temp("types");
     writeSchema(dir);

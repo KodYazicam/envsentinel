@@ -688,6 +688,60 @@ describe("constraint fields", () => {
       expect(report.issues.filter((issue) => issue.severity === "error")).toEqual([]);
     }
   });
+
+  it("generates an example that satisfies patterns and type constraints", () => {
+    const cases: Array<Record<string, Record<string, unknown>>> = [
+      { CODE: { type: "string", pattern: "^[A-Z]{3}$" } },
+      { PIN: { type: "number", pattern: "^\\d{4}$", min: 1000 } },
+      { SLUG: { type: "string", pattern: "^[a-z]+$", minLength: 10 } },
+      { SHORT: { type: "string", pattern: "^x+$", maxLength: 3 } },
+      { URL: { type: "url", pattern: "^https://example\\.com/.*$", minLength: 40 } },
+      { EMAIL: { type: "email", minLength: 100 } },
+      { MODE: { type: "enum", values: ["ab", "production"], pattern: "^prod" } },
+      { FLAG: { type: "boolean", pattern: "^(true|false)$" } },
+      { BLOB: { type: "json", pattern: "^\\{.*\\}$", minLength: 8 } },
+      { SECRET: { type: "string", secret: true, pattern: "^[0-9a-f]{32}$" } },
+    ];
+    for (const fields of cases) {
+      const parsed = parseSchema({ fields });
+      const example = parseEnv(exampleFromSchema(parsed));
+      const report = validateEnv(example, parsed);
+      expect(report.issues.filter((issue) => issue.severity === "error")).toEqual([]);
+    }
+  });
+
+  it("reports a required field whose constraints no placeholder can satisfy", () => {
+    const cases: Array<Record<string, Record<string, unknown>>> = [
+      { URL: { type: "url", maxLength: 5 } },
+      { EMAIL: { type: "email", maxLength: 4 } },
+      { MODE: { type: "enum", values: ["a"], pattern: "^b" } },
+      { CODE: { type: "string", pattern: "^a$", minLength: 2 } },
+      { PORT: { type: "number", pattern: "^[a-z]+$" } },
+      { FLAG: { type: "boolean", pattern: "^[A-Z]{3}$" } },
+    ];
+    for (const fields of cases) {
+      const parsed = parseSchema({ fields });
+      expect(() => exampleFromSchema(parsed)).toThrow(/cannot generate an example value for field/);
+    }
+  });
+
+  it("refuses to allocate a gigantic placeholder", () => {
+    const parsed = parseSchema({ fields: { BIG: { type: "string", minLength: 1_000_000 } } });
+    expect(() => exampleFromSchema(parsed)).toThrow(/cannot generate an example value for field BIG/);
+    const optional = parseSchema({
+      fields: { BIG: { type: "string", minLength: 1_000_000, required: false } },
+    });
+    expect(parseEnv(exampleFromSchema(optional)).BIG).toBe("");
+  });
+
+  it("falls back to an empty value for an optional field with impossible constraints", () => {
+    const parsed = parseSchema({
+      fields: { URL: { type: "url", maxLength: 5, required: false } },
+    });
+    const example = parseEnv(exampleFromSchema(parsed));
+    expect(example.URL).toBe("");
+    expect(validateEnv(example, parsed).ok).toBe(true);
+  });
 });
 
 describe("parseSchema", () => {

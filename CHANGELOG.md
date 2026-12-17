@@ -5,6 +5,57 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.0] - 2026-12-17
+
+A parsing, schema, and scanning minor. The parser accepts CR-only line endings and reports lines it cannot read, `init` refuses to overwrite the env file it read, the schema language gains numeric and length bounds, and secret scanning covers Grafana, Doppler, and Terraform Cloud tokens plus broader private-key blocks.
+
+Related: [#155 - fix(parse): accept CR-only line endings](https://github.com/KodYazicam/envsentinel/pull/155), [#156 - fix(init): never overwrite the source env file](https://github.com/KodYazicam/envsentinel/pull/156), [#157 - feat(check): warn on lines the env parser cannot read](https://github.com/KodYazicam/envsentinel/pull/157), [#158 - feat(schema): min/max and minLength/maxLength field constraints](https://github.com/KodYazicam/envsentinel/pull/158), [#160 - feat(scan): detect Grafana, Doppler, and Terraform Cloud tokens](https://github.com/KodYazicam/envsentinel/pull/160).
+
+### Added
+
+- `min` / `max` and `minLength` / `maxLength` field constraints in the schema
+  language: `min` / `max` are inclusive numeric bounds on number fields, while
+  `minLength` / `maxLength` bound the raw value string of textual fields
+  (string, url, email, enum, json); both are rejected on the wrong field type.
+  Loading a schema validates the bounds (finite numbers, non-negative integers,
+  `min <= max`, `minLength <= maxLength`, and `maxLength: 0` only with
+  `required: false`), a `default` is checked like any value, JSON Schema import
+  maps `minimum` / `maximum` and `minLength` / `maxLength` where JSON Schema
+  applies them, and generated examples are clamped or padded to stay valid.
+  ([#158](https://github.com/KodYazicam/envsentinel/pull/158), closes
+  [#154](https://github.com/KodYazicam/envsentinel/issues/154))
+- `check` warns about every line the env parser cannot read
+  (`<line N>: <reason>`, one of `not an assignment (no "=")`, `missing
+  variable name before "="`, or `invalid variable name`) instead of silently
+  dropping it. The line content is never printed, `--strict` escalates the
+  warning, `--json` / `--github` carry the line number, `doctor` lists the
+  lines in its `env` check, and the MCP `validate_env` tool returns the same
+  warnings.
+  ([#157](https://github.com/KodYazicam/envsentinel/pull/157), closes
+  [#153](https://github.com/KodYazicam/envsentinel/issues/153))
+- Secret detection covers Grafana (`glsa_…`), Doppler (`dp.pt.` / `dp.st.` /
+  `dp.scim.`), and Terraform Cloud (`….atlasv1.…`) tokens, and the private-key
+  header now matches any `-----BEGIN … PRIVATE KEY[ BLOCK]-----`, so PGP and
+  SSH2 encrypted keys are caught while public-key blocks stay clean. The
+  provider lists in the README, SECURITY.md, and `--help` are updated.
+  ([#160](https://github.com/KodYazicam/envsentinel/pull/160), closes
+  [#159](https://github.com/KodYazicam/envsentinel/issues/159))
+
+### Fixed
+
+- A file with CR-only line endings (classic Mac) is split on a lone `\r` as
+  well as `\r\n` and `\n`, so `A=1\rB=2` yields two entries instead of one
+  assignment that swallowed every key after the first.
+  ([#155](https://github.com/KodYazicam/envsentinel/pull/155), closes
+  [#151](https://github.com/KodYazicam/envsentinel/issues/151))
+- `init --force -o .env` refuses to overwrite the env file it just read: the
+  resolved paths (and their real paths when both exist) are compared, so
+  `./.env`, `--out .env`, and a symlink pointing at `.env` all exit `1` with
+  `refusing to overwrite the source env file` before anything is written;
+  `-o -` (stdout) is unaffected.
+  ([#156](https://github.com/KodYazicam/envsentinel/pull/156), closes
+  [#152](https://github.com/KodYazicam/envsentinel/issues/152))
+
 ## [1.12.0] - 2026-12-17
 
 A scanning and tooling minor. The scanner learns five more credential families
