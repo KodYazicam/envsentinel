@@ -39,11 +39,36 @@ describe("ignore file", () => {
   it("reads patterns and skips comments, blank lines, and empty files", () => {
     const dir = temp("read");
     writeIgnore(dir, ["# a comment", "", "fixtures", "  apps/*/generated  "]);
-    expect(loadIgnoreRules(dir)?.patterns).toEqual([["fixtures"], ["apps", "*", "generated"]]);
+    expect(loadIgnoreRules(dir)?.patterns).toEqual([
+      { parts: ["fixtures"], negated: false },
+      { parts: ["apps", "*", "generated"], negated: false },
+    ]);
 
     writeIgnore(dir, ["# only comments", ""]);
     expect(loadIgnoreRules(dir)).toBeUndefined();
     expect(loadIgnoreRules(temp("missing"))).toBeUndefined();
+  });
+
+  it("re-includes a path with a later ! pattern", () => {
+    const dir = temp("negation");
+    writeIgnore(dir, ["fixtures", "!fixtures/keep.env"]);
+    const rules = loadIgnoreRules(dir);
+    expect(isIgnoredPath(join(dir, "fixtures", "drop.env"), rules)).toBe(true);
+    expect(isIgnoredPath(join(dir, "fixtures", "keep.env"), rules)).toBe(false);
+    // Only the named file comes back; the rest of the tree stays ignored.
+    expect(isIgnoredPath(join(dir, "fixtures", "deep", "keep.env"), rules)).toBe(true);
+
+    // The last matching pattern wins, so order matters.
+    writeIgnore(dir, ["!fixtures/keep.env", "fixtures"]);
+    expect(isIgnoredPath(join(dir, "fixtures", "keep.env"), loadIgnoreRules(dir))).toBe(true);
+
+    // A negation on its own ignores nothing.
+    writeIgnore(dir, ["!fixtures/keep.env"]);
+    expect(isIgnoredPath(join(dir, "fixtures", "keep.env"), loadIgnoreRules(dir))).toBe(false);
+
+    // "./!name" addresses a literal name that starts with "!".
+    writeIgnore(dir, ["./!fixtures"]);
+    expect(isIgnoredPath(join(dir, "!fixtures", "a.env"), loadIgnoreRules(dir))).toBe(true);
   });
 
   it("matches a directory pattern against the whole subtree", () => {
@@ -144,6 +169,41 @@ describe("ignore file", () => {
     try {
       expect(run(["scan", "--json"], dir)).toBe(0);
       expect(JSON.parse(out.logs.at(-1) as string).leaks).toEqual([]);
+    } finally {
+      out.restore();
+    }
+  });
+
+  it("re-includes one file inside an ignored directory for the CLI and MCP", () => {
+    const dir = temp("negation-scan");
+    mkdirSync(join(dir, "fixtures"));
+    writeFileSync(join(dir, "fixtures", "drop.env"), `TOKEN=${FAKE_KEY}\n`);
+    writeFileSync(join(dir, "fixtures", "keep.env"), `TOKEN=${FAKE_KEY}\n`);
+    writeIgnore(dir, ["fixtures", "!fixtures/keep.env"]);
+
+    const out = capture();
+    try {
+      expect(run(["scan", "--json"], dir)).toBe(1);
+      expect(
+        JSON.parse(out.logs.at(-1) as string).leaks.map((leak: { file: string }) => leak.file),
+      ).toEqual(["fixtures/keep.env"]);
+      expect(scanSecrets({ root: dir }).leaks.map((leak) => leak.file)).toEqual([
+        "fixtures/keep.env",
+      ]);
+    } finally {
+      out.restore();
+    }
+  });
+
+  it("lets --exclude override a re-included file", () => {
+    const dir = temp("negation-exclude");
+    mkdirSync(join(dir, "fixtures"));
+    writeFileSync(join(dir, "fixtures", "keep.env"), `TOKEN=${FAKE_KEY}\n`);
+    writeIgnore(dir, ["fixtures", "!fixtures/keep.env"]);
+
+    const out = capture();
+    try {
+      expect(run(["scan", "--json", "--exclude", "fixtures/keep.env"], dir)).toBe(0);
     } finally {
       out.restore();
     }
