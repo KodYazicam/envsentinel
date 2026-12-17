@@ -90,12 +90,20 @@ export function isExcludedPath(file: string, excludes: string[]): boolean {
 
 export const IGNORE_FILE = ".envsentinelignore";
 
+/** One `.envsentinelignore` line, split into path segments. */
+export interface IgnorePattern {
+  /** The pattern path, split into segments. */
+  parts: string[];
+  /** A leading `!` re-includes a path matched by an earlier pattern. */
+  negated: boolean;
+}
+
 /** Committed scan skips, read from `.envsentinelignore` next to the scan root. */
 export interface IgnoreRules {
   /** Absolute directory the patterns are relative to. */
   base: string;
-  /** Each pattern split into path segments. */
-  patterns: string[][];
+  /** Patterns in file order: the last matching one decides. */
+  patterns: IgnorePattern[];
 }
 
 function patternSegments(line: string): string[] {
@@ -106,6 +114,14 @@ function patternSegments(line: string): string[] {
     .filter((part) => part !== "" && part !== ".");
 }
 
+function ignorePattern(line: string): IgnorePattern | undefined {
+  // A leading "!" negates. A literal name starting with "!" is written
+  // "./!name": the "." segment is dropped, so the pattern still matches it.
+  const negated = line.startsWith("!");
+  const parts = patternSegments(negated ? line.slice(1) : line);
+  return parts.length > 0 ? { parts, negated } : undefined;
+}
+
 /**
  * Read `<base>/.envsentinelignore`, or undefined when the file is missing
  * or has no pattern. A file that exists but cannot be read is an error, not
@@ -113,8 +129,10 @@ function patternSegments(line: string): string[] {
  * per line, relative to `base`; blank lines and lines starting with `#` are
  * ignored. `*` matches inside one path segment and a `**` segment matches
  * any number of segments, and a pattern matches a path when it matches its
- * leading segments, so a directory pattern ignores the whole subtree. There
- * is no negation: a skipped path is skipped.
+ * leading segments, so a directory pattern ignores the whole subtree. A
+ * leading `!` re-includes a path matched by an earlier pattern; the last
+ * matching pattern wins, and `./!name` matches a literal name starting
+ * with `!`.
  */
 export function loadIgnoreRules(base: string): IgnoreRules | undefined {
   const dir = resolve(base);
@@ -124,8 +142,8 @@ export function loadIgnoreRules(base: string): IgnoreRules | undefined {
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line !== "" && !line.startsWith("#"))
-    .map(patternSegments)
-    .filter((parts) => parts.length > 0);
+    .map(ignorePattern)
+    .filter((pattern): pattern is IgnorePattern => pattern !== undefined);
   return patterns.length > 0 ? { base: dir, patterns } : undefined;
 }
 
@@ -153,7 +171,11 @@ function matchesPattern(parts: string[], segments: string[]): boolean {
   return walk(0, 0);
 }
 
-/** Whether an ignore pattern matches a path or one of its parent directories. */
+/**
+ * Whether an ignore pattern matches a path or one of its parent directories.
+ * Patterns are applied in file order and the last match wins, so a `!` line
+ * can re-include a file inside an ignored tree.
+ */
 export function isIgnoredPath(file: string, rules: IgnoreRules | undefined): boolean {
   if (!rules) return false;
   const rel = relative(rules.base, resolve(file));
@@ -162,7 +184,11 @@ export function isIgnoredPath(file: string, rules: IgnoreRules | undefined): boo
   // (a directory called "..fixtures") is still inside.
   if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return false;
   const segments = rel.replaceAll("\\", "/").split("/");
-  return rules.patterns.some((parts) => matchesPattern(parts, segments));
+  let ignored = false;
+  for (const pattern of rules.patterns) {
+    if (matchesPattern(pattern.parts, segments)) ignored = !pattern.negated;
+  }
+  return ignored;
 }
 
 export function walkScanFiles(dir: string, acc: string[] = []): string[] {

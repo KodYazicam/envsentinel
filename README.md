@@ -382,7 +382,14 @@ fixtures
 generated/*.json
 ```
 
-One pattern per line, relative to that directory; blank lines and `#` comments are ignored. `*` matches inside a single path segment, `**` matches any number of segments (`**/fixtures` is a `fixtures` directory at any depth), and a pattern ignores everything below a matching directory. `--exclude` adds to it, an explicitly named file is always scanned, and `--staged` / `--since` read the file from the current directory. The MCP `scan_secrets` tool reads the same file from its root and accepts an additional `exclude` array of paths relative to it.
+One pattern per line, relative to that directory; blank lines and `#` comments are ignored. `*` matches inside a single path segment, `**` matches any number of segments (`**/fixtures` is a `fixtures` directory at any depth), and a pattern ignores everything below a matching directory. A leading `!` re-includes a path matched by an earlier pattern (the last matching pattern wins), so an ignored tree can keep one file:
+
+```text
+fixtures
+!fixtures/keep.env
+```
+
+`./!name` matches a literal name starting with `!`. `--exclude` still wins over a re-included path, an explicitly named file is always scanned, and `--staged` / `--since` read the file from the current directory. The MCP `scan_secrets` tool reads the same file from its root and accepts an additional `exclude` array of paths relative to it.
 
 `scan -` reads stdin instead of a file, for piped content (`git show HEAD~1:.env | envsentinel scan -`, a pre-receive hook, or a CI step that already has the text). Findings are reported as `<stdin>`, every output format and baselines keep working, and it cannot be combined with `--staged` or `--exclude` (there is no path to select or skip). A real file named `-` is still reachable as `./-`.
 
