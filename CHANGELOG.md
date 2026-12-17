@@ -5,6 +5,46 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.0] - 2026-12-17
+
+A history release. `scan --history` looks backwards through git, where a
+secret deleted from the tree still lives, and reports the oldest scanned
+commit that still contains each finding - with the same skip rules,
+baselines, and output formats as a working-tree scan. A path-containment fix
+stops names that merely start with dots (`..env`, `..fixtures`) from being
+treated as outside the base.
+
+Related: [#134 - scan git history for secrets](https://github.com/KodYazicam/envsentinel/issues/134), [#135 - feat(scan): scan git history for secrets (--history)](https://github.com/KodYazicam/envsentinel/pull/135), [#136 - fix(paths): keep names starting with dots inside the base](https://github.com/KodYazicam/envsentinel/pull/136).
+
+### Added
+
+- `scan --history [--depth <n|all>]`: walk the last `--depth` commits
+  reachable from HEAD (default 100, `all` for the whole history), oldest
+  first, and scan every changed blob instead of the working tree. Each
+  finding reports the oldest scanned commit that still contains it, so a
+  secret that was committed once and deleted afterwards is still found -
+  the gap a working-tree scan cannot cover. The skip list, `--exclude`,
+  `.envsentinelignore`, `--entropy`, baselines, and `--json` / `--sarif` /
+  `--github` keep working; `--json` adds a `commit` field and the text
+  formats a short SHA. Each path and blob is read once, blobs over 5 MB are
+  skipped, and content is streamed through `git cat-file` in bounded chunks.
+  It cannot be combined with a target, `--staged`, or `--since`.
+  ([#135](https://github.com/KodYazicam/envsentinel/pull/135), closes
+  [#134](https://github.com/KodYazicam/envsentinel/issues/134))
+- The GitHub Action gains `history` and `history-depth` inputs (the checkout
+  needs the full history: `fetch-depth: 0`).
+  ([#135](https://github.com/KodYazicam/envsentinel/pull/135))
+
+### Fixed
+
+- A path that merely starts with dots (`..env`, a directory named
+  `..fixtures`) was treated as outside the base: `.envsentinelignore`
+  patterns never matched it and `doctor` reported no git state for it. Only
+  `..` itself and a `../` prefix are outside now.
+  ([#136](https://github.com/KodYazicam/envsentinel/pull/136))
+
+**Full changelog:** [v1.10.0...v1.11.0](https://github.com/KodYazicam/envsentinel/compare/v1.10.0...v1.11.0)
+
 ## [1.10.0] - 2026-12-17
 
 A project-health release. `envsentinel doctor` answers "is this repository's
