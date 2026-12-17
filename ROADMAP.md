@@ -10,6 +10,9 @@ Small, shippable steps. Upvote or comment on an issue if you want something move
 - [x] `--fix` for missing keys with defaults
 - [x] `init` to bootstrap a schema from an existing `.env`
 - [x] `scan --history` to find secrets that were committed and later deleted
+- [x] `doctor` health check, with `--workspace` and `--github` annotations
+- [x] Negation (`!pattern`) in `.envsentinelignore`
+- [x] Local `$ref` pointers in JSON Schema import
 
 ## Next
 

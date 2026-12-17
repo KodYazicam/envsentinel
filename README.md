@@ -228,13 +228,13 @@ A standard [JSON Schema](https://json-schema.org) (Draft 2020-12) is accepted an
 ## CLI
 
 ```bash
-envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json | --github]
+envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json | --github] [--workspace]
 envsentinel scan [dir | -] [--exclude path]... [--staged | --since ref | --history [--depth n]] [--entropy] [--json | --sarif | --github] [--baseline file | --write-baseline file]
-envsentinel example [--schema file] [-o | --out .env.example] [--check]
-envsentinel types [--schema file] [-o | --out env.d.ts] [--check]
+envsentinel example [--schema file] [-o | --out .env.example] [--check] [--workspace]
+envsentinel types [--schema file] [-o | --out env.d.ts] [--check] [--workspace]
 envsentinel diff [--example .env.example] [--env .env] [--json] [--workspace]
-envsentinel init [--env .env] [-o env.schema.json] [--force]
-envsentinel doctor [--schema file] [--env file] [--example file] [--types file] [--json | --github] [--scan] [--strict]
+envsentinel init [--env .env] [-o | --out env.schema.json] [--force]
+envsentinel doctor [--schema file] [--env file] [--example file] [--types file] [--json | --github] [--scan] [--strict] [--workspace]
 envsentinel mcp
 envsentinel --help
 envsentinel --version
