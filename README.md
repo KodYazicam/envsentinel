@@ -221,8 +221,9 @@ A standard [JSON Schema](https://json-schema.org) (Draft 2020-12) is accepted an
 | `pattern` | `pattern`, for string-typed properties (JSON Schema applies it to strings only) |
 | `description` or `title` | field description |
 | `writeOnly: true` or `x-envsentinel.secret: true` | `secret` |
+| `$ref: "#/$defs/..."` (local pointer) | resolved before conversion; sibling keywords merge over the target |
 
-`type` arrays are accepted when at most one non-`null` type remains (`["string", "null"]`). Boolean property schemas are accepted too: `true` becomes an optional string field, while `false` (a property that can never have a value) is rejected. Structural keywords that would change which fields exist (`$ref`, `allOf`, `anyOf`, `oneOf`, `not`, `if`/`then`/`else`, `patternProperties`, ...) are rejected with a clear error. Other assertions (`minLength`, `minimum`, ...) are not enforced by envsentinel; use envsentinel's own schema language (which now supports `pattern`) if you need that validation.
+`type` arrays are accepted when at most one non-`null` type remains (`["string", "null"]`). Boolean property schemas are accepted too: `true` becomes an optional string field, while `false` (a property that can never have a value) is rejected. Local `$ref` pointers (`#/$defs/...`, `#/definitions/...`, including chained refs and escaped tokens) are resolved against the same document, with sibling keywords merged over the target; external references and cycles are clear errors. Structural keywords that would change which fields exist (`allOf`, `anyOf`, `oneOf`, `not`, `if`/`then`/`else`, `patternProperties`, ...) are rejected with a clear error. Other assertions (`minLength`, `minimum`, ...) are not enforced by envsentinel; use envsentinel's own schema language (which now supports `pattern`) if you need that validation.
 
 ## CLI
 
