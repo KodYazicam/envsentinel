@@ -340,7 +340,15 @@ Extra paths can be skipped with a repeatable `--exclude` (a file or a whole dire
 envsentinel scan . --exclude fixtures --exclude generated/
 ```
 
-The MCP `scan_secrets` tool accepts the same idea as an `exclude` array of paths relative to its root.
+A committed `.envsentinelignore` at the scan root is read automatically, so a repository keeps its skip list in one reviewable file instead of repeating `--exclude` in every command:
+
+```text
+# .envsentinelignore
+fixtures
+generated/*.json
+```
+
+One pattern per line, relative to that directory; blank lines and `#` comments are ignored. `*` matches inside a single path segment, and a pattern ignores everything below a matching directory. `--exclude` adds to it, an explicitly named file is always scanned, and `--staged` / `--since` read the file from the current directory. The MCP `scan_secrets` tool reads the same file from its root and accepts an additional `exclude` array of paths relative to it.
 
 `scan -` reads stdin instead of a file, for piped content (`git show HEAD~1:.env | envsentinel scan -`, a pre-receive hook, or a CI step that already has the text). Findings are reported as `<stdin>`, every output format and baselines keep working, and it cannot be combined with `--staged` or `--exclude` (there is no path to select or skip). A real file named `-` is still reachable as `./-`.
 
