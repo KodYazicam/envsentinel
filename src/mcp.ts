@@ -65,7 +65,7 @@ export function createMcpServer(): McpServer {
           .boolean()
           .optional()
           .describe(
-            "Resolve $NAME / ${NAME} references (with ${NAME:-default}) before validating. Default: false.",
+            "Resolve $NAME / ${NAME} references (with ${NAME:-default}) before validating. process.env is only consulted when strictFile is false. Default: false.",
           ),
       }),
       outputSchema: z.object({
