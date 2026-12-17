@@ -45,7 +45,9 @@ export function inferField(key: string, value: string, description?: string): Fi
   return {
     type,
     required: true,
-    ...(type === "string" && secret ? { secret: true } : {}),
+    // A key that looks secret stays secret whatever type its value suggests:
+    // the flag is metadata for consumers, not just a string placeholder switch.
+    ...(secret ? { secret: true } : {}),
     ...(description ? { description } : {}),
   };
 }
@@ -58,16 +60,25 @@ export function inferField(key: string, value: string, description?: string): Fi
 const URL_CREDENTIAL = /[a-z][a-z0-9+.-]*:\/\/[^\s/@]*@/i;
 
 /**
+ * A `key: value` pair inside prose, the shape of `# password: hunter2`. Only a
+ * credential-looking key drops the block; `# HTTP port: 3000` is documentation.
+ */
+const COLON_ASSIGNMENT = /(?:^|\s)([A-Za-z_][A-Za-z0-9_.-]*)\s*:\s*\S/;
+
+/**
  * The description is committed inside env.schema.json, so it must never carry
  * a credential. A comment block that contains a secret-shaped token (checked
- * with the scanner), an assignment (`KEY=value`, which can hold anything), or
- * a URL with embedded userinfo is dropped entirely; ordinary prose is kept.
+ * with the scanner), an assignment (`KEY=value`, which can hold anything), a
+ * credential-style `key: value` line, or a URL with embedded userinfo is
+ * dropped entirely; ordinary prose is kept.
  */
 function safeDescription(description: string | undefined): string | undefined {
   if (!description) return undefined;
   if (scanText("<comment>", description).length > 0) return undefined;
   if (/(?:^|\s)[A-Za-z_][A-Za-z0-9_]*\s*=/.test(description)) return undefined;
   if (URL_CREDENTIAL.test(description)) return undefined;
+  const colon = COLON_ASSIGNMENT.exec(description);
+  if (colon && (looksLikeSecretKey(colon[1]) || /^key$/i.test(colon[1]))) return undefined;
   return description;
 }
 
