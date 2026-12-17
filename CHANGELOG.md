@@ -5,17 +5,38 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.8.0] - 2026-12-17
+## [1.9.0] - 2026-12-17
 
-An entropy, ignore-file, and CI-action release. The `--entropy` fallback now
-reads structured assignments (YAML, JSON, TOML, log lines) and single-line JSON
-objects instead of only `.env`-style pairs, and a dotted or hyphenated key such
-as `db.password` or `x-api-key` now counts as credential-shaped. A committed
-`.envsentinelignore` shares one reviewable skip list between the CLI, the MCP
-server, and the action, and the GitHub Action gains the `entropy` and `since`
-scan inputs, so the two flags added in v1.6.0 are reachable from CI as well.
+A scanner release. A committed `.envsentinelignore` at the scan root is now
+honoured by the CLI, the MCP server, and the action, so a repository keeps one
+reviewable skip list instead of repeating `--exclude` in every invocation.
 
-Related: [#122 - feat(scan): read structured assignments in the entropy heuristic](https://github.com/KodYazicam/envsentinel/pull/122), [#124 - feat(action): forward scan --entropy and --since](https://github.com/KodYazicam/envsentinel/pull/124), [#126 - feat(scan): committed ignore file (.envsentinelignore)](https://github.com/KodYazicam/envsentinel/pull/126).
+Related: [#126 - feat(scan): committed ignore file (.envsentinelignore)](https://github.com/KodYazicam/envsentinel/pull/126).
+
+### Added
+
+- A committed `.envsentinelignore` at the scan root is now honoured: one
+  pattern per line (blank lines and `#` comments ignored), matched against the
+  leading path segments with `*` inside one segment - the same matcher as
+  workspace globs - so `fixtures` ignores the directory and everything below
+  it. Paths outside the base never match and the base itself is never ignored.
+  The rules apply to directory walks and to `--staged` / `--since` (read from
+  the current directory), an explicitly named file is always scanned,
+  `--exclude` adds to the file instead of replacing it, and the MCP
+  `scan_secrets` tool reads the same file from its `root`.
+  ([#126](https://github.com/KodYazicam/envsentinel/pull/126), closes
+  [#125](https://github.com/KodYazicam/envsentinel/issues/125))
+
+**Full changelog:** [v1.8.0...v1.9.0](https://github.com/KodYazicam/envsentinel/compare/v1.8.0...v1.9.0)
+
+An entropy and CI-action release. The `--entropy` fallback now reads structured
+assignments (YAML, JSON, TOML, log lines) and single-line JSON objects instead
+of only `.env`-style pairs, and a dotted or hyphenated key such as
+`db.password` or `x-api-key` now counts as credential-shaped. The GitHub Action
+gains the `entropy` and `since` scan inputs, so the two flags added in v1.6.0
+are reachable from CI as well.
+
+Related: [#122 - feat(scan): read structured assignments in the entropy heuristic](https://github.com/KodYazicam/envsentinel/pull/122), [#124 - feat(action): forward scan --entropy and --since](https://github.com/KodYazicam/envsentinel/pull/124).
 
 ### Added
 
@@ -46,17 +67,6 @@ Related: [#122 - feat(scan): read structured assignments in the entropy heuristi
   job.
   ([#124](https://github.com/KodYazicam/envsentinel/pull/124), closes
   [#123](https://github.com/KodYazicam/envsentinel/issues/123))
-- A committed `.envsentinelignore` at the scan root is now honoured: one
-  pattern per line (blank lines and `#` comments ignored), matched against the
-  leading path segments with `*` inside one segment - the same matcher as
-  workspace globs - so `fixtures` ignores the directory and everything below
-  it. Paths outside the base never match and the base itself is never ignored.
-  The rules apply to directory walks and to `--staged` / `--since` (read from
-  the current directory), an explicitly named file is always scanned,
-  `--exclude` adds to the file instead of replacing it, and the MCP
-  `scan_secrets` tool reads the same file from its `root`.
-  ([#126](https://github.com/KodYazicam/envsentinel/pull/126), closes
-  [#125](https://github.com/KodYazicam/envsentinel/issues/125))
 
 **Full changelog:** [v1.7.0...v1.8.0](https://github.com/KodYazicam/envsentinel/compare/v1.7.0...v1.8.0)
 
