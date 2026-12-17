@@ -193,6 +193,8 @@ Field flags:
 
 Field metadata is validated when the schema loads: `required` and `secret` must be booleans, `default` and `description` must be strings, `values` is only allowed on `enum` fields, enum values must be unique strings, `min`/`max` are finite numbers only on number fields, and `minLength`/`maxLength` are non-negative integers with `min` <= `max` and `minLength` <= `maxLength`. Generated `.env.example` lines are escaped, so a newline in a name, description, default, or enum value cannot add an assignment.
 
+`example` verifies every placeholder against the same rules `check` uses. It satisfies `pattern`, the length bounds, enum values, and the numeric bounds whenever a matching value can be derived from the pattern; when a required field's constraints cannot be satisfied at all, it fails with the field name and asks for a matching `default` instead of writing an invalid example.
+
 ### JSON Schema import
 
 A standard [JSON Schema](https://json-schema.org) (Draft 2020-12) is accepted anywhere an envsentinel schema is: `--schema`, the MCP `schema` input, or `env.schema.json`. It is auto-detected when the document has no `fields` map and either declares a `json-schema.org` `$schema` or has `properties` at an object root.
