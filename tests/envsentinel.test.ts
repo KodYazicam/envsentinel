@@ -301,15 +301,21 @@ describe("secret pattern fixtures", () => {
     { kind: "anthropic-key", value: parts("sk-", "ant-", "abcdefghijklmnopqrstuvwxyz123456") },
     { kind: "groq-key", value: parts("gsk_", "a".repeat(52)) },
     { kind: "perplexity-key", value: parts("pplx-", "a".repeat(48)) },
+    { kind: "xai-key", value: parts("xai-", "a".repeat(80)) },
     { kind: "stripe-key", value: parts("sk_", "live_", "abcdefghijklmnopqrstuvwx") },
     { kind: "stripe-webhook", value: parts("wh", "sec_", "abcdefghijklmnopqrstuvwx") },
     { kind: "private-key", value: parts("-----BEGIN ", "RSA PRIVATE KEY", "-----") },
+    { kind: "age-secret-key", value: parts("AGE-SECRET-KEY-1", "Q".repeat(58)) },
     { kind: "slack-token", value: parts("xoxb-", "123456789012") },
     { kind: "slack-token", value: parts("xoxe-", "1-", "123456789012") },
     { kind: "slack-webhook", value: slackWebhook("T00000000/B11111111/XXXXXXXXXXXXXXXXXXXXXXXX") },
     {
       kind: "discord-webhook",
       value: ["https:", "", "discord.com", "api", "webhooks", "123456789012345678", "a".repeat(68)].join("/"),
+    },
+    {
+      kind: "discord-bot-token",
+      value: parts("M", "a".repeat(23), ".", "b".repeat(6), ".", "c".repeat(27)),
     },
     { kind: "google-api-key", value: parts("AIza", "SyA1234567890abcdefghijklmnopqrstuv") },
     { kind: "google-oauth-client-secret", value: parts("GOCSPX-", "a".repeat(28)) },
@@ -357,6 +363,9 @@ describe("secret pattern fixtures", () => {
       kind: "slack-app-token",
       value: parts("xapp-", "1-", "A1234567890", "-", "1234567890123", "-", "a".repeat(24)),
     },
+    { kind: "vault-token", value: parts("hvs.", "a".repeat(24)) },
+    { kind: "vault-token", value: parts("hvb.", "a".repeat(91)) },
+    { kind: "mapbox-secret-token", value: parts("sk.", "a".repeat(20), ".", "b".repeat(20)) },
   ];
 
   const negativeFixtures: Array<{ kind: string; value: string }> = [
@@ -369,14 +378,20 @@ describe("secret pattern fixtures", () => {
     { kind: "anthropic-key", value: parts("sk-", "ant-", "short") },
     { kind: "groq-key", value: parts("gsk_", "short") },
     { kind: "perplexity-key", value: parts("pplx-", "short") },
+    { kind: "xai-key", value: parts("xai-", "a".repeat(59)) },
     { kind: "stripe-key", value: parts("sk_", "test_", "abcdefghijklmnopqrstuvwx") },
     { kind: "stripe-webhook", value: parts("wh", "sec_", "short") },
     { kind: "private-key", value: parts("-----BEGIN ", "PUBLIC KEY", "-----") },
+    { kind: "age-secret-key", value: parts("AGE-SECRET-KEY-1", "Q".repeat(57)) },
     { kind: "slack-token", value: parts("xoxz-", "123456789012") },
     { kind: "slack-webhook", value: slackWebhook("short") },
     {
       kind: "discord-webhook",
       value: ["https:", "", "discord.com", "api", "webhooks", "123456789012345678", "short"].join("/"),
+    },
+    {
+      kind: "discord-bot-token",
+      value: parts("M", "a".repeat(23), ".", "b".repeat(6), ".", "short"),
     },
     { kind: "google-api-key", value: parts("AIza", "SyA1234567890abcdefghijklmnopqrstu") },
     { kind: "google-oauth-client-secret", value: parts("GOCSPX-", "short") },
@@ -414,6 +429,8 @@ describe("secret pattern fixtures", () => {
     { kind: "newrelic-key", value: parts("NRAK-", "a".repeat(27)) },
     { kind: "postman-key", value: parts("PMAK-", "a".repeat(24), "-", "b".repeat(33)) },
     { kind: "slack-app-token", value: parts("xapp-", "1-", "A1234567890-1234567890123-", "short") },
+    { kind: "vault-token", value: parts("hvs.", "a".repeat(23)) },
+    { kind: "mapbox-secret-token", value: parts("pk.", "a".repeat(20), ".", "b".repeat(20)) },
   ];
 
   it.each(positiveFixtures)("detects $kind", ({ kind, value }) => {
