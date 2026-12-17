@@ -28,5 +28,6 @@ export {
 } from "./baseline.js";
 export { sarifFromLeaks, type SarifLog } from "./sarif.js";
 export { schemaFromEnv, inferField } from "./init.js";
+export { expandEnv, type ExpandOptions, type ExpandIssue, type ExpandResult } from "./expand.js";
 export { run as runCli } from "./cli.js";
 export { packageVersion } from "./version.js";

@@ -9,6 +9,7 @@ import { sarifFromLeaks } from "./sarif.js";
 import { isExcludedPath, isIgnoredPath, loadIgnoreRules, loadSchema, loadEnvDocument, readTextFile, walkScanFiles } from "./project.js";
 import { changedScanFiles, historyScanFiles, stagedScanFiles } from "./git.js";
 import { loadWorkspace } from "./workspace.js";
+import { expandEnv } from "./expand.js";
 import { readStdin } from "./stdin.js";
 import { defaultSchemaName, schemaFromEnv } from "./init.js";
 import { runDoctor, type DoctorOptions, type DoctorReport } from "./doctor.js";
@@ -23,7 +24,7 @@ One JSON schema drives the CLI: check, scan, example, types, diff, init, doctor.
 Nothing is uploaded. There is no cloud.
 
 Usage:
-  envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json | --github] [--workspace]
+  envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--expand] [--fix] [--json | --github] [--workspace]
   envsentinel scan [dir | -] [--exclude path]... [--staged | --since ref | --history [--depth n]] [--entropy] [--json | --sarif | --github] [--baseline file | --write-baseline file]
   envsentinel example [--schema file] [-o | --out .env.example] [--check] [--workspace]
   envsentinel types [--schema file] [-o | --out env.d.ts] [--check] [--workspace]
@@ -41,7 +42,11 @@ Default env:    .env
 
 check:
   Reads --env, then fills missing schema keys from process.env unless
-  --strict-file is set. Unknown keys, duplicate assignments, and lines the
+  --strict-file is set. --expand first resolves $NAME / \${NAME} references
+  (also \${NAME:-default} / \${NAME-default}, nested defaults, and a
+  backslash-escaped dollar) against the env file and, unless --strict-file,
+  process.env; an undefined, circular, or too-deep reference is a warning
+  and expands to empty. Unknown keys, duplicate assignments, and lines the
   parser cannot read (reported by line number and reason, never content)
   are warnings unless --strict is set (then they fail the run). Empty
   values fall back to the field default when one is declared. --fix
@@ -272,6 +277,7 @@ interface CheckOptions {
   env: string;
   strict: boolean;
   strictFile: boolean;
+  expand: boolean;
   fix: boolean;
 }
 
@@ -288,7 +294,7 @@ function checkProject(cwd: string, options: CheckOptions): { report: CheckReport
   const { entries, skipped } = loadEnvDocument(cwd, options.env);
   // Object.fromEntries defines own properties: a key named "__proto__" is kept.
   // A later assignment for the same key wins; duplicates are reported below.
-  const fileEnv: Record<string, string> = Object.fromEntries(
+  let fileEnv: Record<string, string> = Object.fromEntries(
     entries.map((entry) => [entry.key, entry.value]),
   );
   const fixed: string[] = [];
@@ -326,6 +332,17 @@ function checkProject(cwd: string, options: CheckOptions): { report: CheckReport
       fixedLine = `fixed  ${fixed.join(", ")}`;
     }
   }
+  // --expand resolves $NAME / ${NAME} before validation, the way dotenv-expand
+  // or a shell would. Opt-in: check does not load dotenv. --strict-file means
+  // "never consult process.env", so it also hides it from references.
+  let expandIssues: Issue[] = [];
+  if (options.expand) {
+    const expanded = expandEnv(fileEnv, {
+      fallback: options.strictFile ? undefined : process.env,
+    });
+    fileEnv = expanded.env;
+    expandIssues = expanded.issues;
+  }
   const merged: Record<string, string | undefined> = { ...fileEnv };
   if (!options.strictFile) {
     for (const key of Object.keys(schema.fields)) {
@@ -359,6 +376,7 @@ function checkProject(cwd: string, options: CheckOptions): { report: CheckReport
     line,
   }));
   const warnings = [
+    ...expandIssues,
     ...result.issues.filter((issue) => issue.severity === "warning"),
     ...duplicates,
     ...unreadable,
@@ -369,6 +387,7 @@ function checkProject(cwd: string, options: CheckOptions): { report: CheckReport
     env: options.env,
     variables: Object.keys(result.values).length,
     issues: [
+      ...expandIssues.map(withLine),
       ...result.issues.map(withLine),
       ...duplicates.map(withLine),
       ...unreadable,
@@ -494,6 +513,7 @@ function checkOptions(flag: (name: string, fallback?: string) => string | undefi
     env: flag("--env", ".env") as string,
     strict: has("--strict"),
     strictFile: has("--strict-file"),
+    expand: has("--expand"),
     fix: has("--fix"),
   };
 }
@@ -644,7 +664,7 @@ interface FlagSpec {
 const COMMAND_FLAGS: Record<string, FlagSpec> = {
   check: {
     values: ["--schema", "--env"],
-    booleans: ["--strict", "--strict-file", "--fix", "--json", "--github", "--workspace"],
+    booleans: ["--strict", "--strict-file", "--expand", "--fix", "--json", "--github", "--workspace"],
   },
   scan: {
     values: ["--baseline", "--write-baseline", "--exclude", "--since", "--depth"],

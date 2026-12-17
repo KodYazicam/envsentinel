@@ -9,6 +9,7 @@ import {
   type Issue,
 } from "./schema.js";
 import { diffExample, scanText, type Leak } from "./scan.js";
+import { expandEnv } from "./expand.js";
 import { defaultSchemaName, schemaFromEnv } from "./init.js";
 
 export interface ProjectInput {
@@ -20,6 +21,8 @@ export interface ValidateEnvInput extends ProjectInput {
   env?: string;
   strict?: boolean;
   strictFile?: boolean;
+  /** Resolve $NAME / ${NAME} references before validating (like check --expand). */
+  expand?: boolean;
 }
 
 export interface ValidateEnvOutput {
@@ -103,9 +106,19 @@ export function validateEnvironment(input: ValidateEnvInput = {}): ValidateEnvOu
   const envName = input.env ?? ".env";
   const { entries, skipped } = loadEnvDocument(root, envName);
   // Object.fromEntries defines own properties: a key named "__proto__" is kept.
-  const fileEnv: Record<string, string> = Object.fromEntries(
+  let fileEnv: Record<string, string> = Object.fromEntries(
     entries.map((entry) => [entry.key, entry.value]),
   );
+  // Same as the CLI: opt-in expansion, and strictFile also hides process.env
+  // from references (MCP defaults to strictFile).
+  let expandIssues: Issue[] = [];
+  if (input.expand ?? false) {
+    const expanded = expandEnv(fileEnv, {
+      fallback: (input.strictFile ?? true) ? undefined : process.env,
+    });
+    fileEnv = expanded.env;
+    expandIssues = expanded.issues;
+  }
   const merged: Record<string, string | undefined> = { ...fileEnv };
   if (!(input.strictFile ?? true)) {
     for (const key of Object.keys(loaded.schema.fields)) {
@@ -131,6 +144,7 @@ export function validateEnvironment(input: ValidateEnvInput = {}): ValidateEnvOu
     line,
   }));
   const warnings = [
+    ...expandIssues,
     ...result.issues.filter((issue) => issue.severity === "warning"),
     ...duplicates,
     ...unreadable,
@@ -138,12 +152,13 @@ export function validateEnvironment(input: ValidateEnvInput = {}): ValidateEnvOu
   const strictFailed = (input.strict ?? false) && warnings.length > 0;
   const issues: Issue[] = strictFailed
     ? [
+        ...expandIssues,
         ...result.issues,
         ...duplicates,
         ...unreadable,
         { key: "--strict", message: "warnings are not allowed", severity: "error" },
       ]
-    : [...result.issues, ...duplicates, ...unreadable];
+    : [...expandIssues, ...result.issues, ...duplicates, ...unreadable];
 
   return {
     ok: result.ok && !strictFailed,

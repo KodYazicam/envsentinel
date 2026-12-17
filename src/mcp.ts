@@ -50,6 +50,7 @@ export function createMcpServer(): McpServer {
       description:
         "Validate a local .env file against env.schema.json. Returns issue metadata and counts, never variable values. Lines that are not a readable assignment are reported by line number and reason. " +
         "Use this after generating or editing .env, config, or deployment docs. By default, missing keys are not filled from the server process environment; set strictFile=false to match the CLI. " +
+        "Set expand=true to resolve $NAME / ${NAME} references (including ${NAME:-default}) before validating, like check --expand. " +
         "Runs locally; no network access.",
       inputSchema: z.object({
         root: rootSchema,
@@ -60,6 +61,12 @@ export function createMcpServer(): McpServer {
           .boolean()
           .optional()
           .describe("Do not fill missing schema keys from process.env. Default: true in MCP."),
+        expand: z
+          .boolean()
+          .optional()
+          .describe(
+            "Resolve $NAME / ${NAME} references (with ${NAME:-default}) before validating. Default: false.",
+          ),
       }),
       outputSchema: z.object({
         ok: z.boolean(),

@@ -19,7 +19,7 @@
 
 `envsentinel` is the missing linter for environment variables. Point it at `env.schema.json` and it will:
 
-- **check** — coerce and validate `.env`, optionally filling gaps from `process.env`
+- **check** — coerce and validate `.env`, optionally expanding `${VAR}` references and filling gaps from `process.env`
 - **scan** — find AWS / GitHub / GitLab / OpenAI / OpenRouter / Anthropic / Groq / Perplexity / Stripe / Slack / Discord / Google / Telegram / npm / Hugging Face / DigitalOcean / SendGrid / Shopify / Square / Linear / Supabase / Pulumi / New Relic / Postman / Notion / Airtable / Sentry / Sonar / Databricks / Replicate / Mailchimp / Brevo / PlanetScale / Docker Hub / RubyGems / PyPI / Twilio / Plaid / Firebase / xAI / Vault / Mapbox / Grafana / Doppler / Terraform Cloud / age / PEM secrets (skips `.env.example` and lockfiles)
 - **example** — generate `.env.example` (postgres URLs get `postgres://…`, not `https://example.com`)
 - **types** — generate `env.d.ts` (`Env` plus `ProcessEnv` string fields)
@@ -127,7 +127,7 @@ envsentinel mcp
 
 | Tool | What it does |
 | --- | --- |
-| `validate_env` | Validates `.env` against the schema and returns issues/counts, never values. |
+| `validate_env` | Validates `.env` against the schema and returns issues/counts, never values. `expand: true` resolves `${VAR}` references first, like `check --expand`. |
 | `scan_secrets` | Scans a directory or text for leaked secrets and returns file:line/kind, never values. |
 | `generate_example` | Returns generated `.env.example` content without writing it. |
 | `generate_types` | Returns generated `env.d.ts` content without writing it. |
@@ -234,7 +234,7 @@ A standard [JSON Schema](https://json-schema.org) (Draft 2020-12) is accepted an
 ## CLI
 
 ```bash
-envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--fix] [--json | --github] [--workspace]
+envsentinel check [--schema file] [--env file] [--strict] [--strict-file] [--expand] [--fix] [--json | --github] [--workspace]
 envsentinel scan [dir | -] [--exclude path]... [--staged | --since ref | --history [--depth n]] [--entropy] [--json | --sarif | --github] [--baseline file | --write-baseline file]
 envsentinel example [--schema file] [-o | --out .env.example] [--check] [--workspace]
 envsentinel types [--schema file] [-o | --out env.d.ts] [--check] [--workspace]
@@ -252,7 +252,8 @@ Default env file: `.env`.
 | Flag | Meaning |
 | --- | --- |
 | `--strict` | Warnings (unknown keys, duplicate assignments) in the env file are errors, not warnings; with `doctor`, any warning check fails the run |
-| `--strict-file` | Do not fill missing schema keys from `process.env` |
+| `--strict-file` | Do not fill missing schema keys from `process.env` (with `--expand`, references do not resolve against it either) |
+| `--expand` | `check` resolves `$NAME` / `${NAME}` references (also `${NAME:-default}` / `${NAME-default}`, nested defaults, and a backslash-escaped dollar) before validating, against the env file and, unless `--strict-file`, `process.env`. An undefined, circular, or too-deep reference is a warning and expands to empty |
 | `--fix` | `check` appends missing keys that have a `default` to the env file (created if absent), then validates. Only key names are reported |
 | `--json` | `check` / `scan` / `diff` / `doctor` print one machine-readable JSON object instead of the human report |
 | `--github` | `check` prints GitHub Actions annotations (`::error` / `::warning`, `::notice` for `--fix`ed keys) with the env file and assignment line; `scan` prints one `::error` per leak with file, line, kind, and variable name; `doctor` prints one `::error` / `::warning` per failing check (with its hints). Cannot be combined with `--json` (or `--sarif` for `scan`) |
@@ -354,9 +355,17 @@ Exit codes:
 ## What `check` actually reads
 
 1. Parse `--env` (default `.env`). Quoted values and `export KEY=` are supported. `#` comments are ignored. A quoted value may span multiple lines (PEM keys, JSON blobs): the closing quote ends it, and lines inside are kept verbatim. Inside double quotes only `\n`, `\r`, `\t`, `\"`, `\'` and `\\` are decoded; any other backslash is kept as-is, so `"C:\Users\me"` stays a Windows path.
-2. Unless `--strict-file`, for keys **declared in the schema only**, fill gaps from `process.env` (CI-friendly). Extra OS env vars are **not** treated as unknown keys.
-3. Coerce + validate. Unknown keys that appear in the **file** are warnings, and so is a key assigned more than once (the last value wins) — or errors with `--strict`.
-4. A line that is neither blank, a comment, nor a readable assignment (`KEY: value`, `BAD-KEY=x`, `1BAD=x`, `=x`, stray prose) is a warning with its line number, so a typo cannot silently look like a missing variable. The line content is never echoed (a malformed line can hold a secret), only its number and a reason; `--strict` turns these into errors and `--json` / `--github` carry the line like any other issue.
+2. With `--expand`, resolve `$NAME` / `${NAME}` references (also `${NAME:-default}` and `${NAME-default}`, with the default word expanded too) before validating. A name assigned in the file wins over `process.env`; a reference to the key being expanded reads `process.env` (or the default) instead of its own assignment, so `PORT=${PORT:-3000}` works. `\$` is a literal `$`. An undefined, circular, or too-deep reference is a warning and expands to empty; the warning names the key and the reference, never a value.
+
+   ```dotenv
+   DB_HOST=localhost
+   DATABASE_URL=postgres://${DB_HOST}:5432/app
+   PORT=${PORT:-3000}
+   ```
+
+3. Unless `--strict-file`, for keys **declared in the schema only**, fill gaps from `process.env` (CI-friendly). Extra OS env vars are **not** treated as unknown keys.
+4. Coerce + validate. Unknown keys that appear in the **file** are warnings, and so is a key assigned more than once (the last value wins) — or errors with `--strict`.
+5. A line that is neither blank, a comment, nor a readable assignment (`KEY: value`, `BAD-KEY=x`, `1BAD=x`, `=x`, stray prose) is a warning with its line number, so a typo cannot silently look like a missing variable. The line content is never echoed (a malformed line can hold a secret), only its number and a reason; `--strict` turns these into errors and `--json` / `--github` carry the line like any other issue.
 
 With `--fix`, missing keys that declare a `default` are appended to the env file before validation (the file is created when needed). Existing lines and keys are preserved, values are escaped, and only key names are printed. `--json` adds a `fixed` array of those names.
 
@@ -461,6 +470,7 @@ The action builds this repository (no npm registry) and runs `check` (then `scan
 | `scan` | `true` | Also run `scan .` |
 | `strict` | `false` | `check --strict` |
 | `strict-file` | `false` | `check --strict-file` |
+| `expand` | `false` | `check --expand` (resolve `$NAME` / `${NAME}` references first) |
 | `workspace` | `false` | `check --workspace` in every package of `envsentinel.workspace.json` |
 | `annotations` | `false` | Pass `--github` to check and scan, so problems show inline on the pull request diff |
 | `exclude` | empty | Newline-separated paths for `scan --exclude` |
@@ -498,7 +508,7 @@ Fail the job on missing production secrets; keep `.env.example` committed and `.
 
 ```ts
 import { readFileSync } from "node:fs";
-import { validateEnv, parseEnv, parseSchema, scanText, typesFromSchema, exampleFromSchema } from "@kodyazicam/envsentinel";
+import { validateEnv, parseEnv, parseSchema, scanText, typesFromSchema, exampleFromSchema, expandEnv } from "@kodyazicam/envsentinel";
 import { scanTextWithFingerprints, baselineFromLeaks, applyBaseline, loadBaseline } from "@kodyazicam/envsentinel";
 // after: npm install @kodyazicam/envsentinel
 

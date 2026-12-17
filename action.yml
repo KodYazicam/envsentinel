@@ -25,6 +25,10 @@ inputs:
     description: Do not fill missing keys from process.env
     required: false
     default: "false"
+  expand:
+    description: Resolve $NAME / ${NAME} references in env values before checking (check --expand)
+    required: false
+    default: "false"
   workspace:
     description: Run check in every package listed in envsentinel.workspace.json
     required: false
@@ -73,12 +77,14 @@ runs:
         ENV_FILE: ${{ inputs.env-file }}
         STRICT: ${{ inputs.strict }}
         STRICT_FILE: ${{ inputs.strict-file }}
+        EXPAND: ${{ inputs.expand }}
         WORKSPACE: ${{ inputs.workspace }}
         ANNOTATIONS: ${{ inputs.annotations }}
       run: |
         extra=()
         if [ "$STRICT" = "true" ]; then extra+=(--strict); fi
         if [ "$STRICT_FILE" = "true" ]; then extra+=(--strict-file); fi
+        if [ "$EXPAND" = "true" ]; then extra+=(--expand); fi
         if [ "$WORKSPACE" = "true" ]; then extra+=(--workspace); fi
         if [ "$ANNOTATIONS" = "true" ]; then extra+=(--github); fi
         schema_args=()
