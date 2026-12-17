@@ -64,3 +64,5 @@ jobs:
           env-file: .env.example
           annotations: true
           exclude: assets
+          entropy: true
+          since: HEAD

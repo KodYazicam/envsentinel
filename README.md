@@ -404,6 +404,8 @@ The action builds this repository (no npm registry) and runs `check` (then `scan
 | `annotations` | `false` | Pass `--github` to check and scan, so problems show inline on the pull request diff |
 | `exclude` | empty | Newline-separated paths for `scan --exclude` |
 | `baseline` | empty | `scan --baseline <file>`, so only findings not in the baseline fail |
+| `entropy` | `false` | `scan --entropy` (also flag high-entropy values assigned to credential-like keys) |
+| `since` | empty | `scan --since <ref>` (only files changed since a git ref; the whole tree is scanned otherwise) |
 
 ```yaml
 - uses: KodYazicam/envsentinel@main
