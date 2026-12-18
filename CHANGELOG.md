@@ -5,6 +5,26 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.15.0] - 2026-12-18
+
+An MCP feature minor. The MCP server gains the same one-command health check
+as the CLI.
+
+Related: [#174 - feat(mcp): expose doctor as an MCP tool](https://github.com/KodYazicam/envsentinel/pull/174).
+
+### Added
+
+- The MCP server exposes a read-only `doctor` tool: the CLI's project health
+  check (schema, env file, validation, git hygiene, generated example/types,
+  and an optional secret scan) in one call, with `root`, `schema`, `env`,
+  `example`, `types`, `scan`, and `strict` inputs. It returns the same
+  `{ ok, checks }` report as `doctor --json` - per-check `id`, `status`
+  (`ok` / `warn` / `error` / `skipped`), message, and next-step details - and
+  never an env value. Every check stays independent, so one broken file still
+  produces a full report.
+  ([#174](https://github.com/KodYazicam/envsentinel/pull/174), closes
+  [#173](https://github.com/KodYazicam/envsentinel/issues/173))
+
 ## [1.14.0] - 2026-12-17
 
 A validation feature minor. `check` can resolve variable references before
