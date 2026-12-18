@@ -35,7 +35,7 @@ Usage:
 
 MCP:
   envsentinel mcp starts a stdio Model Context Protocol server for AI agents.
-  Tools: validate_env, scan_secrets, generate_example, generate_types, init_schema, diff_env.
+  Tools: validate_env, scan_secrets, generate_example, generate_types, init_schema, diff_env, doctor.
 
 Default schema: env.schema.json  (or envsentinel.schema.json)
 Default env:    .env
@@ -152,6 +152,7 @@ go to stderr. The server exposes:
   generate_types    Generate env.d.ts content.
   init_schema       Infer env.schema.json content from .env.
   diff_env          Compare .env with .env.example.
+  doctor            One-command project health check, like the CLI.
 
 Example client configuration:
 

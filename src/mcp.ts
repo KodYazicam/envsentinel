@@ -5,6 +5,7 @@ import { z } from "zod";
 import { packageVersion } from "./version.js";
 import {
   diffEnv,
+  doctorProject,
   generateExample,
   generateTypes,
   initSchema,
@@ -278,6 +279,49 @@ export function createMcpServer(): McpServer {
     async (input) => {
       try {
         const output = diffEnv(input);
+        return {
+          content: [{ type: "text", text: JSON.stringify(output, null, 2) }],
+          structuredContent: output,
+        };
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "doctor",
+    {
+      title: "Project health check",
+      description:
+        "Run the whole read-only health check on a project, like `envsentinel doctor`: schema, env file, validation, git hygiene, generated example/types, and an optional secret scan. " +
+        "Every check is independent, so one broken file still returns a full report with per-check status (ok / warn / error / skipped), a message, and concrete next steps. " +
+        "Returns metadata only, never env values. Runs locally; no network access.",
+      inputSchema: z.object({
+        root: rootSchema,
+        schema: schemaPathSchema,
+        env: z.string().optional().describe("Env file path relative to root. Default: .env."),
+        example: z.string().optional().describe("Example file path relative to root. Default: .env.example."),
+        types: z.string().optional().describe("Generated types path relative to root. Default: env.d.ts."),
+        scan: z.boolean().optional().describe("Also scan the tree for leaked secrets. Default: false."),
+        strict: z.boolean().optional().describe("Treat warnings as failures. Default: false."),
+      }),
+      outputSchema: z.object({
+        ok: z.boolean(),
+        checks: z.array(
+          z.object({
+            id: z.string(),
+            status: z.enum(["ok", "warn", "error", "skipped"]),
+            message: z.string(),
+            details: z.array(z.string()).optional(),
+          }),
+        ),
+      }),
+      annotations: READ_ONLY,
+    },
+    async (input) => {
+      try {
+        const output = doctorProject(input);
         return {
           content: [{ type: "text", text: JSON.stringify(output, null, 2) }],
           structuredContent: output,

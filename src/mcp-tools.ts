@@ -11,6 +11,7 @@ import {
 import { diffExample, scanText, type Leak } from "./scan.js";
 import { expandEnv } from "./expand.js";
 import { defaultSchemaName, schemaFromEnv } from "./init.js";
+import { runDoctor, type DoctorReport } from "./doctor.js";
 
 export interface ProjectInput {
   root?: string;
@@ -80,6 +81,21 @@ export interface DiffEnvOutput {
   missing: string[];
   extra: string[];
 }
+
+export interface DoctorInput {
+  root?: string;
+  schema?: string;
+  env?: string;
+  example?: string;
+  types?: string;
+  /** Also scan the tree for leaked secrets. */
+  scan?: boolean;
+  /** Treat warnings as failures, like the CLI's --strict. */
+  strict?: boolean;
+}
+
+/** Same shape as the CLI's `doctor --json`: status, message, and hints only. */
+export type DoctorOutput = DoctorReport;
 
 const DEFAULT_SCAN_LIMIT = 500;
 
@@ -263,4 +279,22 @@ export function diffEnv(input: DiffEnvInput = {}): DiffEnvOutput {
     missing,
     extra,
   };
+}
+
+/**
+ * The whole project health check, like `envsentinel doctor --json`: schema,
+ * env file, validation, git hygiene, generated files, and an optional secret
+ * scan. Every check is independent, so a broken file still yields a full
+ * report; messages and details never contain env values.
+ */
+export function doctorProject(input: DoctorInput = {}): DoctorOutput {
+  const root = resolve(input.root ?? process.cwd());
+  return runDoctor(root, {
+    schema: input.schema,
+    env: input.env,
+    example: input.example,
+    types: input.types,
+    scan: input.scan,
+    strict: input.strict,
+  });
 }
