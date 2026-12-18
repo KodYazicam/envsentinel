@@ -29,5 +29,14 @@ export {
 export { sarifFromLeaks, type SarifLog } from "./sarif.js";
 export { schemaFromEnv, inferField } from "./init.js";
 export { expandEnv, type ExpandOptions, type ExpandIssue, type ExpandResult } from "./expand.js";
+export {
+  hookPath,
+  hookStatus,
+  installHook,
+  uninstallHook,
+  type HookStatus,
+  type HookInstallResult,
+  type HookUninstallResult,
+} from "./hook.js";
 export { run as runCli } from "./cli.js";
 export { packageVersion } from "./version.js";

@@ -13,6 +13,7 @@ import { expandEnv } from "./expand.js";
 import { readStdin } from "./stdin.js";
 import { defaultSchemaName, schemaFromEnv } from "./init.js";
 import { runDoctor, type DoctorOptions, type DoctorReport } from "./doctor.js";
+import { hookStatus, installHook, uninstallHook } from "./hook.js";
 import { invokedDirectly } from "./main.js";
 import { packageVersion } from "./version.js";
 
@@ -31,6 +32,7 @@ Usage:
   envsentinel diff [--example .env.example] [--env .env] [--json] [--workspace]
   envsentinel init [--env .env] [-o | --out env.schema.json] [--force]
   envsentinel doctor [--schema file] [--env file] [--example file] [--types file] [--json | --github] [--scan] [--strict] [--workspace]
+  envsentinel hook [install | uninstall | status]
   envsentinel mcp
 
 MCP:
@@ -130,6 +132,15 @@ doctor:
   --strict is set. --json prints one object ({ ok, checks }) with no
   env values; --github prints one Actions annotation per failing check
   instead.
+
+hook:
+  Manages the pre-commit hook that runs scan --staged, in the hooks
+  directory git actually uses (core.hooksPath is honoured). install
+  creates the hook when missing or appends a marked block to an existing
+  one (its lines are kept), and is idempotent; the hook prefers
+  node_modules/.bin/envsentinel over a global binary. uninstall removes
+  only the marked block and deletes the file when nothing else is left.
+  status (also the default) reports the path and whether it is installed.
 
 License: Apache-2.0.
 https://github.com/KodYazicam/envsentinel
@@ -680,6 +691,7 @@ const COMMAND_FLAGS: Record<string, FlagSpec> = {
     values: ["--schema", "--env", "--example", "--types"],
     booleans: ["--json", "--github", "--scan", "--strict", "--workspace"],
   },
+  hook: { values: [], booleans: [] },
 };
 
 interface ParsedArgv {
@@ -812,9 +824,15 @@ export function run(argv: string[], cwd = process.cwd()): number {
     const has = (name: string): boolean => parsed.flags.has(name);
     const all = (name: string): string[] => parsed.repeated.get(name) ?? [];
 
-    // Only scan takes a positional target; reject stray arguments everywhere
-    // else instead of silently ignoring them.
-    if (cmd !== "scan" && parsed.positionals.length > 0) {
+    // Only scan takes a positional target and hook a subcommand; reject stray
+    // arguments everywhere else instead of silently ignoring them.
+    if (cmd === "hook") {
+      const sub = parsed.positionals[0];
+      if (parsed.positionals.length > 1) throw new Error(`unexpected argument: ${parsed.positionals[1]}`);
+      if (sub !== undefined && sub !== "install" && sub !== "uninstall" && sub !== "status") {
+        throw new Error(`unknown hook command: ${sub} (expected install, uninstall, or status)`);
+      }
+    } else if (cmd !== "scan" && parsed.positionals.length > 0) {
       throw new Error(`unexpected argument: ${parsed.positionals[0]}`);
     }
 
@@ -1172,6 +1190,32 @@ export function run(argv: string[], cwd = process.cwd()): number {
       else if (has("--github")) printDoctorAnnotations(report);
       else printDoctor(report);
       return report.ok ? 0 : 1;
+    }
+
+    if (cmd === "hook") {
+      const sub = parsed.positionals[0] ?? "status";
+      const label = (path: string): string => relative(cwd, path) || path;
+      if (sub === "install") {
+        const result = installHook(cwd);
+        const verb = result.action === "created" ? "installed" : result.action === "updated" ? "updated" : "already installed";
+        console.log(`pre-commit hook ${verb}: ${label(result.path)}`);
+        return 0;
+      }
+      if (sub === "uninstall") {
+        const result = uninstallHook(cwd);
+        if (!result.removed) {
+          console.log(`no envsentinel block in ${label(result.path)}`);
+        } else if (result.deleted) {
+          console.log(`pre-commit hook removed: ${label(result.path)}`);
+        } else {
+          console.log(`envsentinel block removed from ${label(result.path)}`);
+        }
+        return 0;
+      }
+      const status = hookStatus(cwd);
+      console.log(`pre-commit hook ${status.installed ? "installed" : "not installed"}: ${label(status.path)}`);
+      if (!status.installed) console.log("run `envsentinel hook install` to add it");
+      return 0;
     }
 
     console.error(`unknown command: ${cmd}`);
