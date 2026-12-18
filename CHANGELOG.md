@@ -5,7 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.16.0] - 2026-12-18
+
+A hook-management feature minor. The pre-commit secret scan is installed
+with one command instead of a hand-edited hook.
+
+Related: [#178 - feat(hook): install the pre-commit secret scan](https://github.com/KodYazicam/envsentinel/pull/178).
 
 ### Added
 
@@ -14,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`core.hooksPath` honoured), keeps an existing hook's lines, prefers
   `node_modules/.bin/envsentinel` over a global binary, and is idempotent;
   `uninstall` removes only the block, and `status` reports the path and state.
+  ([#178](https://github.com/KodYazicam/envsentinel/pull/178), closes
+  [#177](https://github.com/KodYazicam/envsentinel/issues/177))
 
 ## [1.15.1] - 2026-12-18
 
