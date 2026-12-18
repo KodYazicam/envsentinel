@@ -5,6 +5,29 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.15.1] - 2026-12-18
+
+A security-hardening patch. Both open code-scanning alerts are fixed, with
+no behavior change on real input.
+
+Related: [#176 - fix(security): clear the two open CodeQL alerts](https://github.com/KodYazicam/envsentinel/pull/176).
+
+### Fixed
+
+- Structured assignments (`key: value`, `key = value`, quoted keys,
+  `- key: value`) are parsed without a backtracking regex: the key is matched
+  by a simple anchored pattern and the separator is found with a linear scan,
+  so a long non-matching line can no longer make the scanner do polynomial
+  work (`js/polynomial-redos` on `src/scan.ts`).
+  ([#176](https://github.com/KodYazicam/envsentinel/pull/176), closes
+  [#175](https://github.com/KodYazicam/envsentinel/issues/175))
+- `isJsonSchema` compares the `$schema` hostname instead of a substring, so
+  `https://example.com/json-schema.org` is no longer read as a JSON Schema
+  dialect URI (`js/incomplete-url-substring-sanitization` on
+  `src/json-schema.ts`).
+  ([#176](https://github.com/KodYazicam/envsentinel/pull/176), closes
+  [#175](https://github.com/KodYazicam/envsentinel/issues/175))
+
 ## [1.15.0] - 2026-12-18
 
 An MCP feature minor. The MCP server gains the same one-command health check
