@@ -5,6 +5,16 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `envsentinel hook [install | uninstall | status]` manages the pre-commit
+  secret scan: it writes a marked block into the hook git actually runs
+  (`core.hooksPath` honoured), keeps an existing hook's lines, prefers
+  `node_modules/.bin/envsentinel` over a global binary, and is idempotent;
+  `uninstall` removes only the block, and `status` reports the path and state.
+
 ## [1.15.1] - 2026-12-18
 
 A security-hardening patch. Both open code-scanning alerts are fixed, with

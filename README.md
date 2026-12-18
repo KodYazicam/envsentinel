@@ -52,6 +52,7 @@ This is a **linter**, not a vault. A green `scan` does not mean “no secrets in
 - [What `check` actually reads](#what-check-actually-reads)
 - [GitHub Action](#github-action)
 - [CI](#ci)
+- [Git hooks](#git-hooks)
 - [Library](#library)
 - [Troubleshooting](#troubleshooting)
 - [FAQ](#faq)
@@ -242,6 +243,7 @@ envsentinel types [--schema file] [-o | --out env.d.ts] [--check] [--workspace]
 envsentinel diff [--example .env.example] [--env .env] [--json] [--workspace]
 envsentinel init [--env .env] [-o | --out env.schema.json] [--force]
 envsentinel doctor [--schema file] [--env file] [--example file] [--types file] [--json | --github] [--scan] [--strict] [--workspace]
+envsentinel hook [install | uninstall | status]
 envsentinel mcp
 envsentinel --help
 envsentinel --version
@@ -260,7 +262,7 @@ Default env file: `.env`.
 | `--github` | `check` prints GitHub Actions annotations (`::error` / `::warning`, `::notice` for `--fix`ed keys) with the env file and assignment line; `scan` prints one `::error` per leak with file, line, kind, and variable name; `doctor` prints one `::error` / `::warning` per failing check (with its hints). Cannot be combined with `--json` (or `--sarif` for `scan`) |
 | `--sarif` | `scan` prints a SARIF 2.1.0 log instead (for GitHub code scanning); cannot be combined with `--json` |
 | `--exclude` | `scan` skips a file or directory (resolved from the current directory); repeat the flag for more paths |
-| `--staged` | `scan` reads the content staged in git (the index) instead of the working tree, for a pre-commit hook; cannot be combined with a target |
+| `--staged` | `scan` reads the content staged in git (the index) instead of the working tree, for a pre-commit hook (see [Git hooks](#git-hooks)); cannot be combined with a target |
 | `--since` | `scan` reads only the working-tree files that differ from a git ref; cannot be combined with `--staged` or a target |
 | `--history` | `scan` reads the blobs touched by the last commits reachable from HEAD instead of the working tree and reports the oldest scanned commit that still contains each finding; cannot be combined with a target, `--staged`, or `--since` |
 | `--depth` | `scan --history` walks this many commits (default `100`); `--depth all` walks the whole history |
@@ -413,7 +415,13 @@ fixtures
 
 `scan -` reads stdin instead of a file, for piped content (`git show HEAD~1:.env | envsentinel scan -`, a pre-receive hook, or a CI step that already has the text). Findings are reported as `<stdin>`, every output format and baselines keep working, and it cannot be combined with `--staged` or `--exclude` (there is no path to select or skip). A real file named `-` is still reachable as `./-`.
 
-`scan --staged` reads what is actually about to be committed: the index content of every added, copied, modified, or renamed file, not the working tree. An unstaged edit cannot hide a staged secret (or invent one), untracked files are ignored, and the skip list, `--exclude`, every output format, and baselines apply as usual. It is meant for a pre-commit hook:
+`scan --staged` reads what is actually about to be committed: the index content of every added, copied, modified, or renamed file, not the working tree. An unstaged edit cannot hide a staged secret (or invent one), untracked files are ignored, and the skip list, `--exclude`, every output format, and baselines apply as usual. It is meant for a pre-commit hook, which [`envsentinel hook install`](#git-hooks) writes for you:
+
+```bash
+envsentinel hook install
+```
+
+or, by hand:
 
 ```bash
 # .git/hooks/pre-commit (chmod +x)
@@ -504,6 +512,18 @@ With `annotations: true` the action prints only workflow commands (no human summ
 ```
 
 Fail the job on missing production secrets; keep `.env.example` committed and `.env` gitignored.
+
+## Git hooks
+
+Stop a secret before it is committed: `hook install` writes the `scan --staged` pre-commit hook for you.
+
+```bash
+envsentinel hook install     # create or update the pre-commit hook
+envsentinel hook status      # where it is and whether it is installed
+envsentinel hook uninstall   # remove only the envsentinel block
+```
+
+The hook goes into the hooks directory git actually uses, so `core.hooksPath` (husky, lefthook, a shared hooks repo) is honoured. In a hook, `node_modules/.bin` is not on `PATH`, so the installed block prefers `node_modules/.bin/envsentinel` and falls back to a global `envsentinel`; when neither exists it fails the commit with a clear message instead of passing silently. An existing `pre-commit` is kept: the block is appended between `# >>> envsentinel pre-commit >>>` and `# <<< envsentinel pre-commit <<<` markers, `install` is idempotent, and `uninstall` removes exactly that block (deleting the file when nothing else is left).
 
 ## Library
 
