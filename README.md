@@ -133,6 +133,7 @@ envsentinel mcp
 | `generate_types` | Returns generated `env.d.ts` content without writing it. |
 | `init_schema` | Infers an `env.schema.json` from `.env` and returns it without writing it (values are never copied). |
 | `diff_env` | Compares `.env` with `.env.example` and returns missing/extra keys. |
+| `doctor` | Runs the whole project health check (schema, env, validation, git hygiene, generated files, optional secret scan) and returns per-check status with next steps, never values. |
 
 Example client configuration:
 

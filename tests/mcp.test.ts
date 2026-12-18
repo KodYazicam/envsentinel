@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   diffEnv,
+  doctorProject,
   generateExample,
   generateTypes,
   initSchema,
@@ -326,5 +327,51 @@ describe("envsentinel mcp expansion", () => {
       if (previous === undefined) delete process.env[key];
       else process.env[key] = previous;
     }
+  });
+});
+
+describe("envsentinel mcp doctor", () => {
+  it("reports a healthy project with one check per area", () => {
+    const root = mkdtempSync(join(tmpdir(), "envsentinel-mcp-doctor-"));
+    writeFileSync(
+      join(root, "env.schema.json"),
+      JSON.stringify({ fields: { PORT: { type: "number", default: "3000" } } }),
+    );
+    writeFileSync(join(root, ".env"), "PORT=4000\n");
+    writeFileSync(join(root, ".env.example"), generateExample({ root }).content);
+    writeFileSync(join(root, "env.d.ts"), generateTypes({ root }).content);
+    const report = doctorProject({ root });
+    expect(report.ok).toBe(true);
+    expect(report.checks.map((check) => check.id)).toEqual([
+      "schema",
+      "env",
+      "validate",
+      "git",
+      "example",
+      "types",
+    ]);
+    expect(report.checks.filter((check) => check.status !== "skipped").every((check) => check.status === "ok")).toBe(true);
+    expect(JSON.stringify(report)).not.toContain("4000");
+  });
+
+  it("reports a broken project instead of throwing", () => {
+    const root = mkdtempSync(join(tmpdir(), "envsentinel-mcp-doctor-broken-"));
+    const report = doctorProject({ root });
+    expect(report.ok).toBe(false);
+    expect(report.checks.find((check) => check.id === "schema")?.status).toBe("error");
+    expect(report.checks.find((check) => check.id === "env")?.status).toBe("warn");
+    expect(report.checks.find((check) => check.id === "validate")?.status).toBe("skipped");
+    // strict turns the missing-env warning into a failure as well
+    expect(doctorProject({ root, strict: true }).ok).toBe(false);
+  });
+
+  it("scans for leaks only when asked and never returns the value", () => {
+    const root = fixture();
+    expect(doctorProject({ root }).checks.some((check) => check.id === "scan")).toBe(false);
+    const report = doctorProject({ root, scan: true });
+    const scan = report.checks.find((check) => check.id === "scan");
+    expect(scan?.status).toBe("error");
+    expect(scan?.details?.join("\n")).toContain("leak.env");
+    expect(JSON.stringify(report)).not.toContain(FAKE_OPENAI_KEY);
   });
 });

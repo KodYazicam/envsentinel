@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { createMcpServer } from "../src/mcp.js";
 import { FAKE_OPENAI_KEY } from "./fixtures.js";
 
-const TOOL_NAMES = ["diff_env", "generate_example", "generate_types", "init_schema", "scan_secrets", "validate_env"];
+const TOOL_NAMES = ["diff_env", "doctor", "generate_example", "generate_types", "init_schema", "scan_secrets", "validate_env"];
 
 function fixture(): string {
   const root = mkdtempSync(join(tmpdir(), "envsentinel-protocol-"));
@@ -61,7 +61,7 @@ async function connect(): Promise<{
 }
 
 describe("envsentinel MCP server over stdio protocol", () => {
-  it("lists the five read-only tools", async () => {
+  it("lists every read-only tool", async () => {
     const { client, close } = await connect();
     try {
       const list = await client.request({ method: "tools/list" });
@@ -126,7 +126,7 @@ describe("envsentinel MCP server over stdio protocol", () => {
     }
   });
 
-  it("calls generate_example, generate_types, and diff_env", async () => {
+  it("calls generate_example, generate_types, diff_env, and doctor", async () => {
     const root = fixture();
     const { request, close } = await connect();
     try {
@@ -141,6 +141,11 @@ describe("envsentinel MCP server over stdio protocol", () => {
       const diff = await request("diff_env", { root });
       expect(diff.structuredContent.ok).toBe(true);
       expect(diff.structuredContent.missing).toEqual([]);
+
+      const doctor = await request("doctor", { root });
+      expect(doctor.isError).toBeFalsy();
+      expect(doctor.structuredContent.checks.map((check: { id: string }) => check.id)).toContain("schema");
+      expect(JSON.stringify(doctor)).not.toContain("https://db.local");
     } finally {
       await close();
     }
