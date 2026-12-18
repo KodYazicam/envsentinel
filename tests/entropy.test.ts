@@ -93,6 +93,21 @@ describe("entropy heuristic", () => {
     }
   });
 
+  it("reads structured assignments with long whitespace runs", () => {
+    const spaced = " ".repeat(2000);
+    expect(scanText("app.yaml", `api_key:${spaced}${RANDOM}\n`, { entropy: true })[0]).toMatchObject({
+      kind: "high-entropy-string",
+      key: "api_key",
+    });
+    expect(scanText("app.toml", `- api_key${spaced}=${spaced}"${RANDOM}"\n`, { entropy: true })[0]).toMatchObject({
+      kind: "high-entropy-string",
+      key: "api_key",
+    });
+    // Not an assignment: the whitespace run must not turn into a backtracking
+    // blowup on a long line (the regex this replaced was quadratic).
+    expect(scanText("notes.txt", `A${spaced}x\n`, { entropy: true })).toEqual([]);
+  });
+
   it("attributes the variable name of a structured assignment", () => {
     const token = ["ghp_", "abcdefghijklmnopqrstuvwxyz", "0123456789"].join("");
     expect(scanText("config.yaml", `github_token: ${token}\n`)[0]).toMatchObject({

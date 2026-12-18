@@ -233,13 +233,32 @@ interface Assignment {
 }
 
 /**
+ * The key half of a structured assignment: an optional list dash, then a
+ * quoted or plain key. Splitting the separator out keeps the work linear:
+ * one regex with `\s*[:=]\s*` after a repeated key class backtracks over
+ * every split of key and whitespace on a long non-matching line
+ * (js/polynomial-redos), and a scanner reads arbitrary files.
+ */
+const STRUCTURED_KEY = /^(?:-\s+)?(?:"([^"\\]*)"|'([^']*)'|([A-Za-z_][A-Za-z0-9_.-]*))/;
+
+/**
  * One assignment per line in a structured file: `key: value` (YAML, JSON
  * properties, log lines), `key = value` with a quoted or dotted key (TOML),
  * an optional list dash, and quoted keys. The value keeps the env parser's
  * rules (quotes, escapes, inline comments) by being re-parsed as one.
  */
-const STRUCTURED_ASSIGNMENT =
-  /^\s*(?:-\s+)?(?:"([^"\\]*)"|'([^']*)'|([A-Za-z_][A-Za-z0-9_.-]*))\s*[:=]\s*(.*)$/;
+function structuredAssignment(line: string): Assignment | undefined {
+  const match = STRUCTURED_KEY.exec(line);
+  if (!match) return undefined;
+  const key = match[1] ?? match[2] ?? match[3] ?? "";
+  if (!isStructuredKey(key)) return undefined;
+  let index = match[0].length;
+  while (index < line.length && /\s/.test(line[index])) index += 1;
+  if (line[index] !== ":" && line[index] !== "=") return undefined;
+  index += 1;
+  while (index < line.length && /\s/.test(line[index])) index += 1;
+  return { key, value: structuredValue(line.slice(index)) };
+}
 
 /**
  * `"key": "value"` pairs anywhere on a line, for JSON documents that put a
@@ -271,11 +290,8 @@ function assignmentPairs(line: string): Assignment[] {
   if (trimmed.startsWith("#")) trimmed = trimmed.slice(1).trim();
   const entry = parseEnvEntries(trimmed)[0];
   if (entry && isEnvKey(entry.key)) return [{ key: entry.key, value: entry.value }];
-  const match = STRUCTURED_ASSIGNMENT.exec(trimmed);
-  if (match) {
-    const key = match[1] ?? match[2] ?? match[3] ?? "";
-    if (isStructuredKey(key)) return [{ key, value: structuredValue(match[4] ?? "") }];
-  }
+  const structured = structuredAssignment(trimmed);
+  if (structured) return [structured];
   const pairs: Assignment[] = [];
   for (const pair of trimmed.matchAll(JSON_PAIR)) {
     pairs.push({ key: pair[1], value: pair[2] });
