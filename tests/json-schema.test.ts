@@ -72,6 +72,21 @@ describe("standard JSON Schema import", () => {
     expect(schema.fields.A.type).toBe("string");
   });
 
+  it("only trusts a real json-schema.org host in $schema", () => {
+    expect(parseSchema({ $schema: draft, type: "object", properties: {} }).fields).toEqual({});
+    expect(
+      parseSchema({ $schema: "https://sub.json-schema.org/draft/2020-12/schema", type: "object", properties: {} }).fields,
+    ).toEqual({});
+    // A path that merely contains the name is not the dialect identifier, so
+    // the document is read as a native schema (which then has no fields).
+    for (const $schema of [
+      "https://example.com/json-schema.org",
+      "https://json-schema.org.example.com/schema",
+    ]) {
+      expect(() => parseSchema({ $schema }), $schema).toThrow(/missing "fields"/);
+    }
+  });
+
   it("leaves native envsentinel schemas alone when fields is present", () => {
     const schema = parseSchema({
       fields: { A: { type: "number" } },

@@ -48,10 +48,27 @@ function hasObjectType(type: unknown): boolean {
   return names === undefined || names.includes("object");
 }
 
+/**
+ * Whether a `$schema` URI names the JSON Schema dialect. The host is compared
+ * whole: a path that merely contains "json-schema.org" is not the dialect
+ * identifier (https://example.com/json-schema.org is some other document).
+ */
+function isJsonSchemaUri(uri: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(uri);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return false;
+  const host = url.hostname.toLowerCase();
+  return host === "json-schema.org" || host.endsWith(".json-schema.org");
+}
+
 export function isJsonSchema(raw: unknown): boolean {
   if (!isRecord(raw) || raw.fields !== undefined) return false;
   const declared = raw.$schema;
-  if (typeof declared === "string" && declared.includes("json-schema.org")) return true;
+  if (typeof declared === "string" && isJsonSchemaUri(declared)) return true;
   return raw.properties !== undefined && hasObjectType(raw.type);
 }
 
