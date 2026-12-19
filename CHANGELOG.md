@@ -5,6 +5,46 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.17.5] - 2026-12-19
+
+A correctness patch for JSON Schema import, scanner directives and PEM
+baselines, the pattern sampler, and `example`. No new commands or flags.
+
+Related: [#235](https://github.com/KodYazicam/envsentinel/pull/235).
+
+### Fixed
+
+- A JSON parse error no longer echoes V8's truncated input snippet, which could
+  contain secret-looking defaults from the schema or workspace file.
+  ([#235](https://github.com/KodYazicam/envsentinel/pull/235), closes
+  [#227](https://github.com/KodYazicam/envsentinel/issues/227))
+- JSON Schema import applies `enum` and `const` together, and a mixed-type enum
+  member (`[1, "1"]`) is no longer dropped when a string keyword rejects its
+  string twin.
+  ([#235](https://github.com/KodYazicam/envsentinel/pull/235), closes
+  [#228](https://github.com/KodYazicam/envsentinel/issues/228),
+  [#229](https://github.com/KodYazicam/envsentinel/issues/229))
+- `$dynamicRef` and `$recursiveRef` are rejected with a clear error instead of
+  being silently ignored.
+  ([#235](https://github.com/KodYazicam/envsentinel/pull/235), closes
+  [#230](https://github.com/KodYazicam/envsentinel/issues/230))
+- A PEM private-key baseline entry hashes the whole block, however long it is:
+  a rotated key is no longer suppressed forever once the block passes 512 lines.
+  ([#235](https://github.com/KodYazicam/envsentinel/pull/235), closes
+  [#232](https://github.com/KodYazicam/envsentinel/issues/232))
+- `envsentinel-ignore-next-line` no longer hides a secret on the marker line
+  itself, and stacked markers keep pointing at the line after them.
+  ([#235](https://github.com/KodYazicam/envsentinel/pull/235), closes
+  [#231](https://github.com/KodYazicam/envsentinel/issues/231))
+- Pattern sampling retries at the hard ceiling when the default budget is too
+  short (`^[a-z]{300}$`), so `example` no longer gives up on a satisfiable
+  pattern.
+  ([#235](https://github.com/KodYazicam/envsentinel/pull/235), closes
+  [#234](https://github.com/KodYazicam/envsentinel/issues/234))
+- `sqlite://` URL samples are completed with a path, so `example` accepts them.
+  ([#235](https://github.com/KodYazicam/envsentinel/pull/235), closes
+  [#233](https://github.com/KodYazicam/envsentinel/issues/233))
+
 ## [1.17.4] - 2026-12-19
 
 A patch for `doctor` git hygiene on custom env file names, the optionality of
