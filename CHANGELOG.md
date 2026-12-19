@@ -5,6 +5,47 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.17.6] - 2026-12-19
+
+A correctness patch for sequence pattern sampling, reference expansion, path
+detection in the entropy heuristic, JSON Schema integer import, and
+non-blocking stdin. No new commands or flags.
+
+Related: [#242](https://github.com/KodYazicam/envsentinel/pull/242).
+
+### Fixed
+
+- The pattern sampler shares one length budget across a sequence, so
+  `[a-z]+-[0-9]+` bounded to 200 characters produces a 200-character witness
+  instead of none, and `example` no longer errors on it.
+  ([#242](https://github.com/KodYazicam/envsentinel/pull/242), closes
+  [#236](https://github.com/KodYazicam/envsentinel/issues/236))
+- Reference expansion pairs a backslash escape before deciding what it
+  escapes, like brace matching already did: `\\` is one literal backslash, so
+  `${M:-\\${B}}` expands `B` (`\bee`) instead of leaving `\${B}`.
+  ([#242](https://github.com/KodYazicam/envsentinel/pull/242), closes
+  [#237](https://github.com/KodYazicam/envsentinel/issues/237))
+- Keys are resolved from a canonical order rather than file order, so a value
+  truncated by a reference cycle expands the same way whatever the line order.
+  ([#242](https://github.com/KodYazicam/envsentinel/pull/242), closes
+  [#238](https://github.com/KodYazicam/envsentinel/issues/238))
+- The entropy heuristic recognizes bare relative paths and UNC paths as file
+  references, while a random token that merely contains a slash is still
+  reported.
+  ([#242](https://github.com/KodYazicam/envsentinel/pull/242), closes
+  [#239](https://github.com/KodYazicam/envsentinel/issues/239))
+- JSON Schema `type: "integer"` imports as a `number` field with the new
+  `integer: true` marker; a fractional value is rejected by `check`, and
+  example generation stays whole and inside the numeric bounds. The native
+  schema language accepts the flag too.
+  ([#242](https://github.com/KodYazicam/envsentinel/pull/242), closes
+  [#240](https://github.com/KodYazicam/envsentinel/issues/240))
+- `scan -` reads stdin in chunks and retries `EAGAIN`/`EWOULDBLOCK` (and
+  `EINTR`) instead of failing when the inherited descriptor is a non-blocking
+  pipe.
+  ([#242](https://github.com/KodYazicam/envsentinel/pull/242), closes
+  [#241](https://github.com/KodYazicam/envsentinel/issues/241))
+
 ## [1.17.5] - 2026-12-19
 
 A correctness patch for JSON Schema import, scanner directives and PEM
