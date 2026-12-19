@@ -73,6 +73,15 @@ describe("expandEnv", () => {
     expect(expandEnv({ A: "${MISSING:-a\\}b}" }).env.A).toBe("a\\}b");
   });
 
+  it("does not count an escaped dollar as opening a nested reference", () => {
+    // \${ is the literal text "$" + "{", so the final } closes the outer
+    // reference: the default word is "${B", like in a shell.
+    expect(expandEnv({ A: "${A:-\\${B}" }).env.A).toBe("${B");
+    // The same when the escaped brace happens to be balanced: the inner }
+    // is literal, the outer one closes the reference.
+    expect(expandEnv({ A: "${A:-\\${B}}" }).env.A).toBe("${B}");
+  });
+
   it("warns on an undefined reference and expands it to empty", () => {
     const { env, issues } = expandEnv({ A: "before-${MISSING}-after" });
     expect(env.A).toBe("before--after");

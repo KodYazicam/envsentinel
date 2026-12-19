@@ -62,21 +62,25 @@ function warn(state: State, key: string, message: string): void {
 }
 
 /**
- * Index of the `}` that closes the `${` at `open`, or -1. Nested `${...}`
- * (a default word can reference another key) count; an escaped character
- * neither opens nor closes.
+ * Index of the `}` that closes the `${` whose `{` is at `open`, or -1. Nested
+ * `${...}` (a default word can reference another key) count; an escaped
+ * character neither opens nor closes, so `\${` is the literal text `$` + `{`
+ * and its `{` does not need a `}` of its own.
  */
 function closingBrace(text: string, open: number): number {
-  let depth = 0;
-  for (let i = open; i < text.length; i += 1) {
+  let depth = 1;
+  for (let i = open + 1; i < text.length; i += 1) {
     const char = text[i];
     if (char === "\\") {
       i += 1;
       continue;
     }
-    if (char === "{" && text[i - 1] === "$") {
+    if (char === "$" && text[i + 1] === "{") {
       depth += 1;
-    } else if (char === "}") {
+      i += 1;
+      continue;
+    }
+    if (char === "}") {
       depth -= 1;
       if (depth === 0) return i;
     }
