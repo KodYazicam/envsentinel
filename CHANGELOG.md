@@ -5,6 +5,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.16.5] - 2026-12-19
+
+A hardening patch for `init`. No change for ordinary comments.
+
+Related: [#188 - fix(init): check every key: value pair in a comment](https://github.com/KodYazicam/envsentinel/pull/188).
+
+### Fixed
+
+- A credential-style `key: value` pair is now found anywhere in a comment
+  block, not only when it is the first pair: `# notes: see token: hunter2`
+  is dropped like `# token: hunter2 notes: see`, so the schema description
+  no longer depends on word order.
+  ([#188](https://github.com/KodYazicam/envsentinel/pull/188), closes
+  [#187](https://github.com/KodYazicam/envsentinel/issues/187))
+
 ## [1.16.4] - 2026-12-19
 
 A correctness patch for `--expand`. No change for ordinary references.
