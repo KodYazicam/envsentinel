@@ -16,6 +16,8 @@ export interface FieldSchema {
   /** Inclusive numeric bounds, for `number` fields only. */
   min?: number;
   max?: number;
+  /** Reject a fractional value, for `number` fields only (JSON Schema `integer`). */
+  integer?: boolean;
   /** Bounds on the raw value string, for textual fields (`number`/`boolean` are rejected). */
   minLength?: number;
   maxLength?: number;
@@ -40,7 +42,7 @@ const MAX_GENERATED_LENGTH = 64 * 1024;
 const TRUE = new Set(["1", "true", "yes", "on"]);
 const FALSE = new Set(["0", "false", "no", "off"]);
 const TYPES: EnvType[] = ["string", "number", "boolean", "url", "email", "enum", "json"];
-const FIELD_KEYS = new Set(["type", "required", "default", "values", "secret", "description", "pattern", "min", "max", "minLength", "maxLength"]);
+const FIELD_KEYS = new Set(["type", "required", "default", "values", "secret", "description", "pattern", "min", "max", "integer", "minLength", "maxLength"]);
 const URL_SCHEMES = new Set(["http:", "https:", "postgres:", "postgresql:", "mysql:", "mongodb:", "mongo:", "redis:", "rediss:", "amqp:", "amqps:", "sqlite:"]);
 
 function isEmail(value: string): boolean {
@@ -142,6 +144,12 @@ export function parseSchema(raw: unknown, source = "schema"): EnvSchema {
     ) {
       throw new Error(`${label}: "min" must not be greater than "max"`);
     }
+    if (field.integer !== undefined && typeof field.integer !== "boolean") {
+      throw new Error(`${label}: "integer" must be a boolean`);
+    }
+    if (field.integer === true && field.type !== "number") {
+      throw new Error(`${label}: "integer" is only allowed for number fields`);
+    }
     // Length bounds apply to the raw value string, like pattern, but only to
     // textual types: a number or boolean has no meaningful raw length.
     for (const bound of ["minLength", "maxLength"] as const) {
@@ -193,6 +201,7 @@ export function parseSchema(raw: unknown, source = "schema"): EnvSchema {
       pattern: field.pattern as string | undefined,
       min: field.min as number | undefined,
       max: field.max as number | undefined,
+      integer: field.integer as boolean | undefined,
       minLength: field.minLength as number | undefined,
       maxLength: field.maxLength as number | undefined,
     };
@@ -230,6 +239,7 @@ export function coerce(value: string, field: FieldSchema): unknown {
       if (value.trim() === "") throw new Error("not a number");
       const n = Number(value);
       if (!Number.isFinite(n)) throw new Error("not a number");
+      if (field.integer === true && !Number.isInteger(n)) throw new Error("not an integer");
       if (field.min !== undefined && n < field.min) throw new Error(`less than ${field.min}`);
       if (field.max !== undefined && n > field.max) throw new Error(`greater than ${field.max}`);
       return n;
@@ -444,6 +454,7 @@ function describeConstraints(field: FieldSchema): string {
   if (field.maxLength !== undefined) parts.push(`maxLength ${field.maxLength}`);
   if (field.min !== undefined) parts.push(`min ${field.min}`);
   if (field.max !== undefined) parts.push(`max ${field.max}`);
+  if (field.integer) parts.push("integer");
   return parts.join(", ");
 }
 
@@ -501,8 +512,14 @@ function typeFallbacks(field: FieldSchema): string[] {
       break;
     case "number":
       values.push("0", "1", "-1", "42", "1000", "1234");
-      if (field.min !== undefined) values.push(String(field.min));
-      if (field.max !== undefined) values.push(String(field.max));
+      if (field.min !== undefined) {
+        values.push(String(field.min));
+        if (field.integer) values.push(String(Math.ceil(field.min)));
+      }
+      if (field.max !== undefined) {
+        values.push(String(field.max));
+        if (field.integer) values.push(String(Math.floor(field.max)));
+      }
       break;
     case "boolean":
       values.push("false", "true", "0", "1", "no", "yes", "off", "on");
@@ -603,8 +620,13 @@ function placeholderFor(key: string, field: FieldSchema): string {
 }
 
 function clampNumber(value: number, field: FieldSchema): number {
-  if (field.min !== undefined && value < field.min) value = field.min;
-  if (field.max !== undefined && value > field.max) value = field.max;
+  if (field.integer) value = Math.ceil(value);
+  if (field.min !== undefined && value < field.min) {
+    value = field.integer ? Math.ceil(field.min) : field.min;
+  }
+  if (field.max !== undefined && value > field.max) {
+    value = field.integer ? Math.floor(field.max) : field.max;
+  }
   return value;
 }
 

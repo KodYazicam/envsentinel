@@ -1,4 +1,5 @@
-import { closeSync, mkdtempSync, openSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { constants, closeSync, mkdtempSync, openSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -93,6 +94,26 @@ describe("scan -", () => {
       expect(actual.readStdin(fd)).toBe("TOKEN=value\n");
     } finally {
       closeSync(fd);
+    }
+  });
+
+  it("retries a non-blocking descriptor instead of failing with EAGAIN", async () => {
+    const actual = await vi.importActual<typeof import("../src/stdin.js")>("../src/stdin.js");
+    const dir = mkdtempSync(join(tmpdir(), "envsentinel-fifo-"));
+    const fifo = join(dir, "input");
+    execFileSync("mkfifo", [fifo]);
+    // The writer opens its end first (blocking until the reader opens) and
+    // only writes after a delay, so the first reads see EAGAIN, not EOF.
+    const writer = spawn("sh", ["-c", `exec 3>"${fifo}"; sleep 0.1; printf 'TOKEN=value\\n' >&3`]);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const fd = openSync(fifo, constants.O_RDONLY | constants.O_NONBLOCK);
+    try {
+      expect(actual.readStdin(fd)).toBe("TOKEN=value\n");
+    } finally {
+      closeSync(fd);
+      await new Promise<void>((resolve, reject) => {
+        writer.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`writer exited ${code}`))));
+      });
     }
   });
 

@@ -270,6 +270,9 @@ function convertProperty(
 
   const enumValues = enumFrom(property, source, label);
   let type: EnvType;
+  // JSON Schema's integer is number restricted to whole values; the marker
+  // keeps that restriction through coercion and example generation.
+  let integer: boolean | undefined;
   if (enumValues) {
     type = "enum";
   } else if (declared === undefined) {
@@ -280,8 +283,11 @@ function convertProperty(
         type = formatType(property.format);
         break;
       case "number":
+        type = "number";
+        break;
       case "integer":
         type = "number";
+        integer = true;
         break;
       case "boolean":
         type = "boolean";
@@ -392,6 +398,7 @@ function convertProperty(
     max,
     minLength,
     maxLength,
+    integer,
   };
 }
 

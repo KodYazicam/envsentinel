@@ -172,9 +172,13 @@ function interpolate(state: State, text: string, current: string, depth: number)
   let out = "";
   for (let i = 0; i < text.length; ) {
     const char = text[i];
-    // A backslash before the dollar sign keeps it literal, like a shell.
-    if (char === "\\" && text[i + 1] === "$") {
-      out += "$";
+    // A backslash escapes the next backslash or dollar sign, like in a shell
+    // double-quoted word: `\\` is one backslash, `\$` a literal dollar. Pairing
+    // them matches closingBrace, which also consumes an escaped character as a
+    // pair, so `${M:-\\${B}}` expands B instead of reading the second `\` as an
+    // escape for `$`.
+    if (char === "\\" && (text[i + 1] === "\\" || text[i + 1] === "$")) {
+      out += text[i + 1];
       i += 2;
       continue;
     }
@@ -262,12 +266,16 @@ export function expandEnv(
     cut: new Set(),
     cuts: 0,
   };
-  for (const key of Object.keys(values)) resolveKey(state, key, 0);
+  // Resolve from a canonical order, not the file order: a cycle truncates a
+  // value that is then memoized, so starting from the first line of the file
+  // would make the result depend on how the same assignments are ordered.
+  const keys = Object.keys(values).sort();
+  for (const key of keys) resolveKey(state, key, 0);
   // A key cut by the depth limit was not cached. Resolving it again now that
   // its dependencies may be resolved usually completes it, and keeps the
   // result independent of key order. A genuinely too-deep value stays cut,
   // and the loop stops when a pass changes nothing.
-  let pending = Object.keys(values).filter((key) => !state.resolved.has(key));
+  let pending = keys.filter((key) => !state.resolved.has(key));
   while (pending.length > 0) {
     for (const key of pending) resolveKey(state, key, 0);
     const next = pending.filter((key) => !state.resolved.has(key));

@@ -367,6 +367,34 @@ const ENTROPY_MIN_LENGTH = 20;
 /** One threshold for every alphabet: random hex sits near 4.0. */
 const ENTROPY_THRESHOLD = 3.6;
 
+/** One component of a filesystem path; a credential usually contains `=` or `+`. */
+const PATH_SEGMENT = /^[A-Za-z0-9._~@-]+$/;
+/** A file name at the end of a path, e.g. `production.pem`. */
+const PATH_FILE_NAME = /\.[A-Za-z0-9]{1,8}$/;
+
+/**
+ * Whether a value names a file rather than being a secret itself. Absolute,
+ * home, drive, and UNC paths are recognized by their prefix; a bare relative
+ * path (`config/credentials.json`) has to look like one, so a random token
+ * that happens to contain a slash is still scanned.
+ */
+function looksLikePath(value: string): boolean {
+  if (/\s/.test(value)) return false;
+  if (/^(?:[A-Za-z]:[\\/]|\/|\.{1,2}[\\/]|~[\\/]|\\\\)/.test(value)) return true;
+  if (!/[\\/]/.test(value)) return false;
+  const trimmed = value.replace(/[\\/]+$/, "");
+  if (!trimmed) return false;
+  const segments = trimmed.split(/[\\/]/);
+  if (segments.length < 2 || !segments.every((segment) => PATH_SEGMENT.test(segment))) {
+    return false;
+  }
+  const last = segments[segments.length - 1];
+  // A known file name, or an all-lowercase directory-ish path with no token
+  // casing (`config/secrets/production-key`). Mixed case without an extension
+  // is how random tokens look.
+  return PATH_FILE_NAME.test(last) || segments.every((segment) => segment === segment.toLowerCase());
+}
+
 /**
  * Whether a value assigned to a credential-looking key looks like an actual
  * secret rather than a placeholder, documentation, or filler. Deliberately
@@ -376,7 +404,7 @@ export function looksHighEntropy(value: string): boolean {
   if (value.length < ENTROPY_MIN_LENGTH) return false;
   // A path is a reference to a secret, not the secret: PRIVATE_KEY=id_rsa.pem
   // must not be reported as a leaked value.
-  if (/^(?:[A-Za-z]:[\\/]|\/|\.{1,2}[\\/]|~[\\/])/.test(value)) return false;
+  if (looksLikePath(value)) return false;
   const lower = value.toLowerCase();
   if (/^[$<{]/.test(value)) return false; // $NAME, ${NAME}, <your-key>, {value}
   if (/(?:change|example|sample|placeholder|dummy|fake|test|your|todo|fixme|secret|password|token)/.test(lower)) {

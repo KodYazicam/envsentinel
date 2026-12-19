@@ -50,10 +50,19 @@ describe("entropy heuristic", () => {
       `TOKEN_PATH=${["C:", "keys", "server.pem"].join("\\")}`,
       `AUTH_SECRET_FILE=./config/credentials.json`,
       `API_KEY=~/secrets/production.json`,
+      `AUTH_SECRET_FILE=config/credentials.json`,
+      `SIGNING_KEY=certs/signing-key.pem`,
+      `PRIVATE_KEY=${String.raw`\\fileserver\keys\production.pem`}`,
     ];
     for (const line of lines) {
       expect(scanText("app.env", `${line}\n`, { entropy: true }), line).toEqual([]);
     }
+  });
+
+  it("still flags a random token that happens to contain a slash", () => {
+    const token = `${RANDOM.slice(0, 12)}/${RANDOM.slice(12)}`;
+    expect(looksHighEntropy(token)).toBe(true);
+    expect(scanText("app.env", `API_KEY=${token}\n`, { entropy: true })).toHaveLength(1);
   });
 
   it("does not report a line twice when a provider pattern already matched", () => {
