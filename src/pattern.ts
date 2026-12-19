@@ -396,6 +396,31 @@ function addUnique(target: string[], value: string, options: GenerateOptions): v
   if (!target.includes(value)) target.push(value);
 }
 
+/**
+ * A generated sample shorter than the caller's minimum, plus padded variants.
+ * The generator only produces strings that match the whole parsed structure,
+ * but the real pattern is often unanchored: `^https?://` accepts any longer
+ * text with that prefix and `abc$` any text ending in it. Padding on either
+ * side is only a guess - the caller verifies every candidate with the real
+ * RegExp - so it can widen a satisfiable pattern without ever returning a
+ * sample the pattern rejects.
+ */
+function paddedSamples(value: string, minLength: number): string[] {
+  if (value.length >= minLength) return [value];
+  const needed = minLength - value.length;
+  const last = value.slice(-1);
+  // `x` is the neutral filler; the last character is tried next because a
+  // class-restricted tail (`[0-9]+`) is usually extended by itself.
+  const paddings = ["x", last, "0", "a", " "].filter((pad) => pad !== "");
+  const candidates = new Set<string>([value]);
+  for (const pad of paddings) {
+    const filler = pad.repeat(needed);
+    candidates.add(value + filler);
+    candidates.add(filler + value);
+  }
+  return [...candidates];
+}
+
 function generateSequence(nodes: RegexNode[], options: GenerateOptions): string[] {
   // The shortest text the nodes after i can produce. A node is generated
   // against what is left once that suffix has its minimum, so the repeats in a
@@ -547,10 +572,13 @@ export function patternSamples(pattern: string, options: PatternSampleOptions = 
     const seen = new Set<string>();
     const samples: string[] = [];
     for (const value of generated) {
-      if (value.length < minLength || value.length > cap) continue;
-      if (!regex.test(value) || seen.has(value)) continue;
-      seen.add(value);
-      samples.push(value);
+      for (const candidate of paddedSamples(value, minLength)) {
+        if (candidate.length < minLength || candidate.length > cap) continue;
+        if (!regex.test(candidate) || seen.has(candidate)) continue;
+        seen.add(candidate);
+        samples.push(candidate);
+        if (samples.length >= limit) break;
+      }
       if (samples.length >= limit) break;
     }
     return samples;

@@ -756,6 +756,10 @@ describe("constraint fields", () => {
       { REDIS_URL: { type: "url", pattern: "^rediss://" } },
       { CORP_EMAIL: { type: "email", pattern: "^[a-z]+@corp\\." } },
       { HEX_JSON: { type: "json", pattern: "^[a-f0-9]{8}$" } },
+      // The sampler matches the whole structure, but these patterns are
+      // unanchored on one side: padding still satisfies the real regex.
+      { URL_PREFIX: { type: "string", pattern: "^https?://", minLength: 9 } },
+      { SUFFIX: { type: "string", pattern: "abc$", minLength: 5 } },
     ];
     for (const fields of cases) {
       const parsed = parseSchema({ fields });
