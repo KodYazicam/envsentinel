@@ -502,13 +502,22 @@ function generate(node: RegexNode, options: GenerateOptions): string[] {
       return node.chars;
     case "alt": {
       const results: string[] = [];
-      for (const option of node.options) {
-        for (const value of generate(option, options)) {
+      for (let index = 0; index < node.options.length; index += 1) {
+        // Every alternative gets a share of the remaining budget. Generating
+        // each option with the whole limit lets the first one fill it with
+        // samples the real pattern rejects (a branch that only matches under
+        // different anchors, a boundary next to no word character), hiding a
+        // later alternative that does match. The last option gets whatever
+        // the earlier ones left.
+        const share = Math.max(
+          1,
+          Math.ceil((options.limit - results.length) / (node.options.length - index)),
+        );
+        for (const value of generate(node.options[index], { ...options, limit: share })) {
           addUnique(results, value, options);
-          if (results.length >= options.limit) return results;
         }
       }
-      return results;
+      return results.length > options.limit ? results.slice(0, options.limit) : results;
     }
     case "seq":
       return generateSequence(node.nodes, options);
