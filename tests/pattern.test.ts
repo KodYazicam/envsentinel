@@ -138,6 +138,13 @@ describe("patternSamples", () => {
     expect(patternSamples("^(?:a{10})?$", { maxLength: 5 })).toEqual([""]);
   });
 
+  it("gives every alternative a share of the sample budget", () => {
+    // The first branch can never match (a `$` in the middle), but it fills a
+    // whole budget on its own: the second branch must still be tried.
+    expect(patternSamples("^(.*a+a$[ab]|0?)$")).toContain("0");
+    expect(patternSamples("^(a{1,3}b{1,3}c{1,3}$x|ok)$")).toContain("ok");
+  });
+
   it("returns an empty list for unsupported or invalid syntax", () => {
     for (const pattern of [
       "(?=a)a",

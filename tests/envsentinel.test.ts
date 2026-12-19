@@ -257,6 +257,15 @@ describe("codegen", () => {
     expect(example).toContain("DB=sqlite://localhost:6379/app.db");
   });
 
+  it("generates an example from a later alternative", () => {
+    // The first branch of the pattern can never match, so only the second
+    // one (`zzz`) can satisfy it; it must not be starved by the first.
+    const example = exampleFromSchema(
+      parseSchema({ fields: { MODE: { type: "string", pattern: "^(.*a+a$[ab]|zzz)$" } } }),
+    );
+    expect(example).toContain("MODE=zzz");
+  });
+
   it("keeps an optional field with an empty default optional", () => {
     // check counts an empty value as missing, so an empty default never
     // yields a value: the Env type must not promise one.
