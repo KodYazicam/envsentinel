@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -93,6 +93,20 @@ describe.skipIf(!gitAvailable)("scan --since", () => {
     writeFileSync(join(dir, "gone.env"), `TOKEN=${FAKE_OPENAI_KEY}\n`);
     commit(dir, "init");
     rmSync(join(dir, "gone.env"));
+
+    const result = capture(() => run(["scan", "--since", "HEAD", "--json"], dir));
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.out.join("\n")).filesScanned).toBe(0);
+  });
+
+  it("does not follow a changed symlink out of the repository", () => {
+    const dir = gitRepo();
+    writeFileSync(join(dir, "base.env"), "PORT=1\n");
+    commit(dir, "init");
+    const outside = mkdtempSync(join(tmpdir(), "envsentinel-outside-"));
+    writeFileSync(join(outside, "secret.env"), `OUTSIDE=${FAKE_OPENAI_KEY}\n`);
+    symlinkSync(join(outside, "secret.env"), join(dir, "link.env"));
+    execFileSync("git", ["add", "link.env"], { cwd: dir });
 
     const result = capture(() => run(["scan", "--since", "HEAD", "--json"], dir));
     expect(result.code).toBe(0);

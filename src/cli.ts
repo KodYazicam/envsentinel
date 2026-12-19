@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, realpathSync, writeFileSync, statSync, lstatSync, readlinkSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve, relative } from "node:path";
 import { formatEnvValue, duplicateKeys, ownValue, parseEnv, setOwn } from "./parse.js";
 import { validateEnv, exampleFromSchema, typesFromSchema, type Issue } from "./schema.js";
@@ -1061,6 +1061,13 @@ export function run(argv: string[], cwd = process.cwd()): number {
         for (const file of changedScanFiles(cwd, since)) {
           if (isExcludedPath(file, excludes) || isIgnoredPath(file, ignoreRules)) continue;
           if (!isScannableFile(basename(file))) continue;
+          // A changed path can be a symlink (the tree walker skips those) or a
+          // FIFO: reading it would leave the repository or block forever.
+          try {
+            if (!lstatSync(file).isFile()) continue;
+          } catch {
+            continue;
+          }
           let source = "";
           try {
             source = readFileSync(file, "utf8");
