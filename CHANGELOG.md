@@ -5,6 +5,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.17.0] - 2026-12-19
+
+A detection minor. JWT bearer tokens are now a scanned secret shape.
+
+Related: [#190 - feat(scan): detect JWT bearer tokens](https://github.com/KodYazicam/envsentinel/pull/190).
+
+### Added
+
+- `scan` reports a JWT (`header.payload.signature`, base64url - a Bearer
+  token, a Supabase key, a session token) as `jwt`. The header of a JWT is a
+  JSON object, so it always starts `eyJ`; each segment must be long enough
+  that ordinary prose does not match. `init` drops a JWT comment from a
+  schema description for free, since it already discards any comment the
+  scanner flags.
+  ([#190](https://github.com/KodYazicam/envsentinel/pull/190), closes
+  [#189](https://github.com/KodYazicam/envsentinel/issues/189))
+
 ## [1.16.5] - 2026-12-19
 
 A hardening patch for `init`. No change for ordinary comments.
