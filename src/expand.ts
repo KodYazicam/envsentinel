@@ -44,6 +44,10 @@ interface State {
   issues: ExpandIssue[];
   /** `${key}\0${message}`: one issue per key and reason, however often it repeats. */
   seen: Set<string>;
+  /** Keys whose expansion was cut by the depth limit, warned only if unresolved at the end. */
+  cut: Set<string>;
+  /** Depth-limit cuts so far; a resolution that saw one is not cached. */
+  cuts: number;
 }
 
 function isNameStart(char: string | undefined): boolean {
@@ -123,7 +127,16 @@ function lookup(state: State, name: string, current: string, depth: number): Loo
     warn(state, current, `circular reference (${name})`);
     return UNRESOLVED;
   }
-  if (Object.hasOwn(state.values, name)) return resolveKey(state, name, depth + 1);
+  if (Object.hasOwn(state.values, name)) {
+    // The budget is checked on the edge, before the memo: a cached value must
+    // not bypass it, and the warning names the key being expanded.
+    if (depth + 1 > state.maxDepth) {
+      state.cuts += 1;
+      state.cut.add(current);
+      return "";
+    }
+    return resolveKey(state, name, depth + 1);
+  }
   return ownValue(state.fallback, name);
 }
 
@@ -132,17 +145,18 @@ function resolveKey(state: State, key: string, depth: number): string {
   const cached = state.resolved.get(key);
   if (cached !== undefined) return cached;
   if (depth > state.maxDepth) {
-    // Cache the cut value so a key first reached too deep keeps the same
-    // value when the outer loop reaches it directly: the limit is a guard,
-    // not an order-dependent second semantics.
-    warn(state, key, `expansion nested deeper than ${state.maxDepth} levels`);
-    state.resolved.set(key, "");
+    state.cuts += 1;
+    state.cut.add(key);
     return "";
   }
   state.stack.push(key);
+  const cuts = state.cuts;
   const value = interpolate(state, ownValue(state.values, key) ?? "", key, depth);
   state.stack.pop();
-  state.resolved.set(key, value);
+  // A value cut by the depth limit is not the key's real value: caching it
+  // would make a later, shallower resolution return the cut one, so the result
+  // would depend on the order of the outer loop. It is retried instead.
+  if (state.cuts === cuts) state.resolved.set(key, value);
   return value;
 }
 
@@ -151,7 +165,8 @@ function interpolate(state: State, text: string, current: string, depth: number)
   if (depth > state.maxDepth) {
     // A default word is another expansion level, so `${A:-${B:-...}}` must hit
     // the same limit as a chain of references instead of the call stack.
-    warn(state, current, `expansion nested deeper than ${state.maxDepth} levels`);
+    state.cuts += 1;
+    state.cut.add(current);
     return "";
   }
   let out = "";
@@ -244,8 +259,27 @@ export function expandEnv(
     stack: [],
     issues: [],
     seen: new Set(),
+    cut: new Set(),
+    cuts: 0,
   };
   for (const key of Object.keys(values)) resolveKey(state, key, 0);
+  // A key cut by the depth limit was not cached. Resolving it again now that
+  // its dependencies may be resolved usually completes it, and keeps the
+  // result independent of key order. A genuinely too-deep value stays cut,
+  // and the loop stops when a pass changes nothing.
+  let pending = Object.keys(values).filter((key) => !state.resolved.has(key));
+  while (pending.length > 0) {
+    for (const key of pending) resolveKey(state, key, 0);
+    const next = pending.filter((key) => !state.resolved.has(key));
+    if (next.length === pending.length) break;
+    pending = next;
+  }
+  // A cut is only worth a warning when the retries never resolved the key.
+  for (const key of state.cut) {
+    if (!state.resolved.has(key)) {
+      warn(state, key, `expansion nested deeper than ${state.maxDepth} levels`);
+    }
+  }
   const env: Record<string, string> = {};
   for (const key of Object.keys(values)) setOwn(env, key, state.resolved.get(key) ?? "");
   return { env, issues: state.issues };

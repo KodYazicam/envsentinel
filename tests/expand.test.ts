@@ -131,10 +131,36 @@ describe("expandEnv", () => {
 
   it("stops at the depth limit with a warning", () => {
     const { env, issues } = expandEnv({ A: "${B}", B: "${C}", C: "end" }, { maxDepth: 0 });
-    expect(env.A).toBe("");
+    expect(env).toEqual({ A: "", B: "", C: "end" });
+    // Every key whose reference was cut is named; C has no reference.
     expect(issues).toEqual([
+      { key: "A", message: "expansion nested deeper than 0 levels", severity: "warning" },
       { key: "B", message: "expansion nested deeper than 0 levels", severity: "warning" },
     ]);
+  });
+
+  it("never erases a literal value reached through a too-deep reference", () => {
+    const { env } = expandEnv({ A: "${B}", B: "literal" }, { maxDepth: 0 });
+    expect(env).toEqual({ A: "", B: "literal" });
+  });
+
+  it("resolves a chain the same way whatever the key order", () => {
+    const forward: Record<string, string> = {};
+    const reverse: Record<string, string> = {};
+    for (let i = 0; i < 11; i += 1) {
+      forward[`K${i}`] = `\${K${i + 1}}`;
+      reverse[`K${i}`] = `\${K${i + 1}}`;
+    }
+    forward.K11 = "end";
+    reverse.K11 = "end";
+    const ordered = Object.fromEntries(Object.entries(reverse).reverse());
+    const a = expandEnv(forward);
+    const b = expandEnv(ordered);
+    expect(a.env).toEqual(b.env);
+    expect(a.issues).toEqual(b.issues);
+    // Each key resolves from its own root, so the chain is complete.
+    expect(a.env.K11).toBe("end");
+    expect(a.env.K0).toBe("end");
   });
 
   it("counts a default word as an expansion level", () => {
