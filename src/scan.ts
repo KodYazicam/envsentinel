@@ -382,7 +382,11 @@ function looksLikePath(value: string): boolean {
   if (/\s/.test(value)) return false;
   if (/^(?:[A-Za-z]:[\\/]|\/|\.{1,2}[\\/]|~[\\/]|\\\\)/.test(value)) return true;
   if (!/[\\/]/.test(value)) return false;
-  const trimmed = value.replace(/[\\/]+$/, "");
+  // Trim trailing separators by hand: a `/[\\/]+$/` replace is flagged as a
+  // polynomial regex on attacker-controlled input.
+  let end = value.length;
+  while (end > 0 && (value[end - 1] === "/" || value[end - 1] === "\\")) end -= 1;
+  const trimmed = value.slice(0, end);
   if (!trimmed) return false;
   const segments = trimmed.split(/[\\/]/);
   if (segments.length < 2 || !segments.every((segment) => PATH_SEGMENT.test(segment))) {
