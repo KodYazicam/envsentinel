@@ -70,6 +70,17 @@ describe("patternSamples", () => {
     expect(patternSamples("^[a-z]+$", { minLength: 5, maxLength: 4 })).toEqual([]);
   });
 
+  it("samples repeats up to the length budget, not a fixed 64", () => {
+    // An unbounded quantifier whose minimum is over 64 still has valid values.
+    const hash = patternSamples("^[a-f0-9]{70,}$");
+    expect(hash.some((value) => value.length >= 70)).toBe(true);
+    for (const value of hash) expect(matches("^[a-f0-9]{70,}$", value)).toBe(true);
+    // The caller's minLength drives the repeat count as well.
+    expect(patternSamples("^[a-z]+$", { minLength: 200, maxLength: 200 })).toContain("a".repeat(200));
+    // A pattern that cannot fit the budget still samples nothing.
+    expect(patternSamples("^a{300}$", { maxLength: 10 })).toEqual([]);
+  });
+
   it("keeps a negated class away from its excluded characters", () => {
     const samples = patternSamples("^[^abc]+$");
     expect(samples.length).toBeGreaterThan(0);

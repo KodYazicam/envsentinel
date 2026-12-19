@@ -725,6 +725,8 @@ describe("constraint fields", () => {
       { FLAG: { type: "boolean", pattern: "^(true|false)$" } },
       { BLOB: { type: "json", pattern: "^\\{.*\\}$", minLength: 8 } },
       { SECRET: { type: "string", secret: true, pattern: "^[0-9a-f]{32}$" } },
+      { HASH: { type: "string", pattern: "^[a-f0-9]{70,}$" } },
+      { LONG: { type: "string", pattern: "^[a-z]+$", minLength: 200 } },
     ];
     for (const fields of cases) {
       const parsed = parseSchema({ fields });

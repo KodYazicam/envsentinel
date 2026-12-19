@@ -53,8 +53,6 @@ const ANY_CHAR = ["x", "a", "0", "_", "-"];
 
 /** Hard cap on one generated sample; a schema cannot ask for an unbounded blob. */
 const MAX_SAMPLE_LENGTH = 4096;
-/** Repetitions generated per quantifier; enough to reach a typical minLength. */
-const MAX_REPEAT = 64;
 
 class UnsupportedPattern extends Error {}
 
@@ -408,7 +406,10 @@ function generateSequence(nodes: RegexNode[], options: GenerateOptions): string[
 function repeatCounts(node: RepeatNode, options: GenerateOptions): number[] {
   const childMin = minLength(node.node);
   const counts = new Set<number>();
-  const cap = Math.min(MAX_REPEAT, Math.max(1, options.maxLength));
+  // The repeat budget is the caller's length budget, not a fixed number: any
+  // candidate longer than maxLength is discarded anyway, while a fixed 64
+  // made a satisfiable pattern (`^[a-f0-9]{70,}$`) impossible to sample.
+  const cap = Math.max(1, options.maxLength);
   counts.add(Math.min(node.min, cap));
   if (node.max !== undefined) {
     counts.add(Math.min(node.max, cap));
@@ -462,6 +463,9 @@ function generate(node: RegexNode, options: GenerateOptions): string[] {
       const parts = generate(node.node, options);
       for (const count of repeatCounts(node, options)) {
         for (const part of parts.slice(0, 3)) {
+          // Checked before repeat() allocates: a long part times a big count
+          // can be far past the budget, and the result would be discarded.
+          if (part.length * count > options.maxLength) continue;
           addUnique(results, part.repeat(count), options);
           if (results.length >= options.limit) return results;
         }
