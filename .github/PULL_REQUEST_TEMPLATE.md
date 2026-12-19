@@ -17,7 +17,7 @@ Closes #
 ## Checklist
 
 - [ ] Tests cover the change (or the change is documentation-only)
-- [ ] `npm test` / `pytest` passes locally
+- [ ] `npm test` passes locally
 - [ ] README or docs updated if behaviour changed
 - [ ] No secrets, tokens, or personal data added
 - [ ] License and attribution unchanged
