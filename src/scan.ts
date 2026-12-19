@@ -306,7 +306,7 @@ function assignmentPairs(line: string): Assignment[] {
  * `spring.datasource.password`, and `x-api-key` are all recognized.
  */
 const SECRET_KEY =
-  /(?:^|[^A-Za-z0-9])(?:SECRET|TOKEN|PASSWORD|PASSWD|PWD|PASSPHRASE|CREDENTIALS?|AUTH|DSN|SALT|SIGNING|ENCRYPTION)(?:[^A-Za-z0-9]|$)|(?:API|PRIVATE|ACCESS|SECRET|ENCRYPTION)[^A-Za-z0-9]?KEY/i;
+  /(?:^|[^A-Za-z0-9])(?:SECRET|TOKEN|PASSWORD|PASSWD|PWD|PASSPHRASE|CREDENTIALS?|AUTHORIZATION|AUTH|DSN|SALT|SIGNING|ENCRYPTION)(?:[^A-Za-z0-9]|$)|(?:API|PRIVATE|ACCESS|SECRET|ENCRYPTION)[^A-Za-z0-9]?KEY/i;
 
 export function looksLikeSecretKey(key: string): boolean {
   return SECRET_KEY.test(key);

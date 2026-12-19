@@ -64,7 +64,7 @@ HEX=0x10
 
   it("marks secret-looking keys for every inferred type and never copies a value", () => {
     const schema = schemaFromEnv(
-      "API_TOKEN=super-secret-value\nAPI_KEY=123\nSECRET_URL=https://example.com\nDATABASE_URL=postgres://u:p@h/db\nPUBLIC_NAME=ok\nEMPTY_SECRET=\n",
+      "API_TOKEN=super-secret-value\nAPI_KEY=123\nSECRET_URL=https://example.com\nDATABASE_URL=postgres://u:p@h/db\nPUBLIC_NAME=ok\nEMPTY_SECRET=\nAUTHORIZATION=abc\n",
     );
     expect(schema.fields.API_TOKEN.secret).toBe(true);
     expect(schema.fields.API_KEY).toMatchObject({ type: "number", secret: true });
@@ -72,6 +72,7 @@ HEX=0x10
     expect(schema.fields.DATABASE_URL.secret).toBeUndefined();
     expect(schema.fields.PUBLIC_NAME.secret).toBeUndefined();
     expect(schema.fields.EMPTY_SECRET).toMatchObject({ secret: true, required: false });
+    expect(schema.fields.AUTHORIZATION.secret).toBe(true);
     const text = JSON.stringify(schema);
     expect(text).not.toContain("super-secret-value");
     expect(text).not.toContain("postgres://u:p@h/db");
@@ -105,10 +106,12 @@ HEX=0x10
       "# password: hunter2\nA=1\n" +
         "# API key: abc123\nB=1\n" +
         "# token: xyz\nC=1\n" +
+        "# Authorization: Bearer abc123def456\nF=1\n" +
+        "# Proxy-Authorization: Basic dXNlcjpwYXNz\nG=1\n" +
         "# HTTP port: 3000\nD=1\n" +
         "# just prose\nE=1\n",
     );
-    for (const key of ["A", "B", "C"] as const) {
+    for (const key of ["A", "B", "C", "F", "G"] as const) {
       expect(schema.fields[key].description).toBeUndefined();
     }
     expect(schema.fields.D.description).toBe("HTTP port: 3000");
@@ -117,6 +120,8 @@ HEX=0x10
     expect(text).not.toContain("hunter2");
     expect(text).not.toContain("abc123");
     expect(text).not.toContain("xyz");
+    expect(text).not.toContain("Bearer");
+    expect(text).not.toContain("dXNlcjpwYXNz");
   });
 
   it("never copies a credential embedded in a URL from a comment", () => {
