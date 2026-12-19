@@ -861,7 +861,9 @@ export function run(argv: string[], cwd = process.cwd()): number {
   }
 
   try {
-    const spec = COMMAND_FLAGS[cmd];
+    // Own properties only: `constructor` or `toString` must read as unknown
+    // commands, not as Object's inherited members.
+    const spec = Object.hasOwn(COMMAND_FLAGS, cmd) ? COMMAND_FLAGS[cmd] : undefined;
     if (wantsHelp(argv, spec)) {
       console.log(help());
       return 0;

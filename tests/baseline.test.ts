@@ -84,6 +84,14 @@ describe("applyBaseline", () => {
     expect(applyBaseline(leaks, baseline).suppressed).toBe(0);
   });
 
+  it("matches entries written with Windows path separators", () => {
+    const nested = scanTextWithFingerprints("src/app.env", `A=${SECRET}\n`);
+    const baseline = baselineFromLeaks(
+      nested.map((leak) => ({ ...leak, file: leak.file.replace(/\//g, "\\") })),
+    );
+    expect(applyBaseline(nested, baseline).suppressed).toBe(nested.length);
+  });
+
   it("keeps findings without a fingerprint", () => {
     const plain = [{ file: "a.env", line: 1, kind: "openai-key" }];
     expect(applyBaseline(plain, baselineFromLeaks(leaks)).kept).toEqual(plain);
