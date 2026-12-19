@@ -5,6 +5,58 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.17.2] - 2026-12-19
+
+A hardening patch for `init`, `scan`, `expand`, the glob matcher, and the CLI.
+No new commands or flags.
+
+Related: [#202](https://github.com/KodYazicam/envsentinel/pull/202), [#203](https://github.com/KodYazicam/envsentinel/pull/203), [#204](https://github.com/KodYazicam/envsentinel/pull/204), [#205](https://github.com/KodYazicam/envsentinel/pull/205), [#206](https://github.com/KodYazicam/envsentinel/pull/206), [#207](https://github.com/KodYazicam/envsentinel/pull/207), [#208](https://github.com/KodYazicam/envsentinel/pull/208), [#209](https://github.com/KodYazicam/envsentinel/pull/209), [#210](https://github.com/KodYazicam/envsentinel/pull/210).
+
+### Fixed
+
+- `init` no longer copies a credential from a comment into the committed
+  `env.schema.json`: a dotted or dashed assignment key (`db.password=...`),
+  a `key: value` pair hidden inside an earlier one (`note: password: ...`),
+  and a secret followed by a scan marker are all dropped.
+  ([#202](https://github.com/KodYazicam/envsentinel/pull/202), closes
+  [#193](https://github.com/KodYazicam/envsentinel/issues/193))
+- A PEM private key is fingerprinted by its whole block instead of its BEGIN
+  header, so a baseline no longer suppresses a new or rotated key.
+  ([#203](https://github.com/KodYazicam/envsentinel/pull/203), closes
+  [#194](https://github.com/KodYazicam/envsentinel/issues/194))
+- Generated output (`example`, `types`, `scan --write-baseline`, `init`) is
+  refused when the output path is a hardlink or a dangling symlink to an env
+  file, instead of replacing it.
+  ([#204](https://github.com/KodYazicam/envsentinel/pull/204), closes
+  [#195](https://github.com/KodYazicam/envsentinel/issues/195))
+- `scan --staged` skips non-scannable and oversized staged blobs before
+  reading them, so a large staged binary no longer aborts the hook with
+  `ENOBUFS`.
+  ([#205](https://github.com/KodYazicam/envsentinel/pull/205), closes
+  [#196](https://github.com/KodYazicam/envsentinel/issues/196))
+- `scan --since` skips changed paths that are not regular files: a symlink is
+  no longer followed out of the repository and a FIFO cannot hang the scan.
+  ([#206](https://github.com/KodYazicam/envsentinel/pull/206), closes
+  [#197](https://github.com/KodYazicam/envsentinel/issues/197))
+- `check --fix` refuses to append defaults when the env file ends inside an
+  unterminated quoted value, instead of writing them into that value and
+  turning a passing project into a failing one.
+  ([#207](https://github.com/KodYazicam/envsentinel/pull/207), closes
+  [#198](https://github.com/KodYazicam/envsentinel/issues/198))
+- `--expand` no longer lets key order change the result at the depth limit: a
+  cut resolution is retried instead of being cached as empty, so a literal
+  value is never erased.
+  ([#208](https://github.com/KodYazicam/envsentinel/pull/208), closes
+  [#199](https://github.com/KodYazicam/envsentinel/issues/199))
+- The segment globber lets a wildcard match a literal `*` in a file or
+  package name.
+  ([#209](https://github.com/KodYazicam/envsentinel/pull/209), closes
+  [#200](https://github.com/KodYazicam/envsentinel/issues/200))
+- A markdown bullet that documents `envsentinel-ignore-file` no longer exempts
+  the whole file from scanning.
+  ([#210](https://github.com/KodYazicam/envsentinel/pull/210), closes
+  [#201](https://github.com/KodYazicam/envsentinel/issues/201))
+
 ## [1.17.1] - 2026-12-19
 
 A correctness patch for `example`. No change for ordinary patterns.
