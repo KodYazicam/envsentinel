@@ -5,6 +5,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.16.3] - 2026-12-19
+
+A security patch for `init`. No change for ordinary comments.
+
+Related: [#184 - fix(init): treat Authorization comments as credentials](https://github.com/KodYazicam/envsentinel/pull/184).
+
+### Fixed
+
+- An `Authorization: ...` (or `Proxy-Authorization: ...`) comment line is no
+  longer copied into `env.schema.json` as a field description: the credential
+  word list did not know `AUTHORIZATION`, so a bearer token written in a
+  comment could be committed with the schema. An `AUTHORIZATION` field is also
+  marked `"secret": true`.
+  ([#184](https://github.com/KodYazicam/envsentinel/pull/184), closes
+  [#183](https://github.com/KodYazicam/envsentinel/issues/183))
+
 ## [1.16.2] - 2026-12-19
 
 A hardening patch for wildcard matching. No behavior change for ordinary patterns.
