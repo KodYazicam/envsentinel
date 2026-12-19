@@ -87,6 +87,18 @@ describe("patternSamples", () => {
     for (const value of samples) expect(value).not.toMatch(/[abc]/);
   });
 
+  it("samples a negated class that excludes a class escape", () => {
+    expect(patternSamples("^[^\\w]$")).toContain("-");
+    expect(patternSamples("^[^\\S]$")).toContain(" ");
+  });
+
+  it("tries every child sample of a repeat and keeps zero repetitions", () => {
+    // The only child alternative that fits is the fourth one.
+    expect(patternSamples("^(aaaa|bbbb|cccc|dd){2}$", { maxLength: 5 })).toContain("dddd");
+    // The child alone cannot be sampled within the budget, but zero times is valid.
+    expect(patternSamples("^(?:a{10})?$", { maxLength: 5 })).toEqual([""]);
+  });
+
   it("returns an empty list for unsupported or invalid syntax", () => {
     for (const pattern of [
       "(?=a)a",

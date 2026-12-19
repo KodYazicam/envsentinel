@@ -86,28 +86,44 @@ function enumValue(value: unknown, source: string, label: string): string {
   return fail(source, `${label}: enum values must be strings, numbers, or booleans`);
 }
 
-function enumFrom(property: Record<string, unknown>, source: string, label: string): string[] | undefined {
+interface EnumValues {
+  values: string[];
+  /** Stringified values that came from a string member: string keywords apply. */
+  stringMembers: Set<string>;
+}
+
+function enumFrom(property: Record<string, unknown>, source: string, label: string): EnumValues | undefined {
   if (property.enum !== undefined) {
     if (!Array.isArray(property.enum) || property.enum.length === 0) {
       fail(source, `${label}: "enum" must be a non-empty array`);
     }
     // `null` is how JSON Schema spells "absent"; an env value is a string and
     // the field simply stays unset, so a nullable enum keeps its other members.
-    const values = property.enum
-      .filter((value) => value !== null)
-      .map((value) => enumValue(value, source, label));
-    if (values.length === 0) {
+    const members = property.enum.filter((value) => value !== null);
+    if (members.length === 0) {
       fail(source, `${label}: "enum" allows only null, which an env value cannot be`);
     }
-    return values;
+    return enumValuesOf(members, source, label);
   }
   if (property.const !== undefined) {
     if (property.const === null) {
       fail(source, `${label}: "const" is null, which an env value cannot be`);
     }
-    return [enumValue(property.const, source, label)];
+    return enumValuesOf([property.const], source, label);
   }
   return undefined;
+}
+
+function enumValuesOf(members: unknown[], source: string, label: string): EnumValues {
+  const values: string[] = [];
+  const stringMembers = new Set<string>();
+  for (const member of members) {
+    const value = enumValue(member, source, label);
+    if (typeof member === "string") stringMembers.add(value);
+    // 1 and "1" are distinct JSON Schema members but the same env string.
+    if (!values.includes(value)) values.push(value);
+  }
+  return { values, stringMembers };
 }
 
 function defaultValue(value: unknown, source: string, label: string): string {
@@ -136,6 +152,15 @@ function pointerTarget(
   source: string,
   label: string,
 ): unknown {
+  // Only the root ("#") and JSON Pointer fragments ("#/...") are supported.
+  // A plain-name fragment is a Draft 2020-12 $anchor, which would otherwise be
+  // read as the document root.
+  if (ref !== "#" && !ref.startsWith("#/")) {
+    fail(
+      source,
+      `${label}: unsupported "$ref" fragment ${JSON.stringify(ref)} (only # and #/... JSON pointers are supported; $anchor is not)`,
+    );
+  }
   let current: unknown = root;
   for (const rawToken of ref.slice(1).split("/").slice(1)) {
     let token: string;
@@ -227,9 +252,9 @@ function convertProperty(
   }
   const declared = declaredTypes[0];
 
-  const values = enumFrom(property, source, label);
+  const enumValues = enumFrom(property, source, label);
   let type: EnvType;
-  if (values) {
+  if (enumValues) {
     type = "enum";
   } else if (declared === undefined) {
     type = property.properties !== undefined || property.items !== undefined ? "json" : "string";
@@ -305,6 +330,33 @@ function convertProperty(
       if (bound === "minLength") minLength = value;
       else maxLength = value;
     }
+  }
+
+  // A string keyword applies only to string instances. For an enum, drop the
+  // string members it rejects (1 is a number, so it is kept: the env value
+  // "1" is the only way to set it) and keep the keywords off the field - the
+  // enum itself then encodes them, and a kept number member must not be
+  // rejected by a minLength that only applied to the string member "1".
+  let values = enumValues?.values;
+  if (type === "enum" && values !== undefined) {
+    let regex: RegExp | undefined;
+    if (pattern !== undefined) {
+      try {
+        regex = new RegExp(pattern);
+      } catch {
+        regex = undefined;
+      }
+    }
+    values = values.filter((value) => {
+      if (!enumValues!.stringMembers.has(value)) return true;
+      if (minLength !== undefined && value.length < minLength) return false;
+      if (maxLength !== undefined && value.length > maxLength) return false;
+      return regex === undefined || regex.test(value);
+    });
+    if (values.length === 0) fail(source, `${label}: no enum member satisfies the string keywords`);
+    pattern = undefined;
+    minLength = undefined;
+    maxLength = undefined;
   }
 
   return {
