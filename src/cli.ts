@@ -65,7 +65,7 @@ scan:
   Square / Linear / Supabase / Pulumi / New Relic / Postman / Notion / Airtable /
   Sentry / Sonar / Databricks / Replicate / Mailchimp / Brevo / PlanetScale /
   Docker Hub / RubyGems / PyPI / Twilio / Plaid / Firebase / xAI / Vault /
-  Mapbox / Grafana / Doppler / Terraform Cloud / age / PEM shapes. Skips
+  Mapbox / Grafana / Doppler / Terraform Cloud / age / JWT / PEM shapes. Skips
   node_modules, .git, dist, .venv, vendor, lockfiles, and .env.example.
   --exclude skips another file or directory (resolved from the current
   directory; repeat the flag for more paths).
