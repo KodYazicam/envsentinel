@@ -520,6 +520,36 @@ function typeFallbacks(field: FieldSchema): string[] {
 }
 
 /**
+ * Extend a pattern-derived sample so it can satisfy the field type as well.
+ * The pattern is re-checked by acceptsPlaceholder, so a wrong guess is simply
+ * discarded; this only widens the candidate list.
+ */
+function completeSample(sample: string, field: FieldSchema): string | undefined {
+  switch (field.type) {
+    case "url": {
+      // "rediss://" is a scheme with no host: add one, keeping the sample as
+      // a prefix so an unanchored pattern still matches.
+      if (/^[a-z][a-z0-9+.-]*:\/\/$/i.test(sample)) return `${sample}localhost:6379`;
+      if (/^[a-z][a-z0-9+.-]*:$/i.test(sample)) return `${sample}//localhost:6379`;
+      return undefined;
+    }
+    case "email":
+      return sample.includes("@") ? `${sample}example.com` : `${sample}@example.com`;
+    case "json":
+      // A sample that is already a JSON value needs no completion; one that
+      // is not cannot be made one without breaking an anchored pattern.
+      try {
+        JSON.parse(sample);
+        return sample;
+      } catch {
+        return undefined;
+      }
+    default:
+      return undefined;
+  }
+}
+
+/**
  * Build an example value that the schema accepts: the preferred placeholder
  * first, then pattern-derived samples, then type-specific fallbacks. Every
  * candidate is verified with the same coerce() the CLI uses, so `example`
@@ -549,6 +579,9 @@ function placeholderFor(key: string, field: FieldSchema): string {
       maxLength: field.maxLength,
     })) {
       add(sample);
+      // A pattern often constrains only a prefix (`^rediss://`): extend the
+      // sample so the field type can accept it too.
+      add(completeSample(sample, field));
     }
   }
   for (const value of typeFallbacks(field)) add(value);

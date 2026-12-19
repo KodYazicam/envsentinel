@@ -727,6 +727,9 @@ describe("constraint fields", () => {
       { SECRET: { type: "string", secret: true, pattern: "^[0-9a-f]{32}$" } },
       { HASH: { type: "string", pattern: "^[a-f0-9]{70,}$" } },
       { LONG: { type: "string", pattern: "^[a-z]+$", minLength: 200 } },
+      { REDIS_URL: { type: "url", pattern: "^rediss://" } },
+      { CORP_EMAIL: { type: "email", pattern: "^[a-z]+@corp\\." } },
+      { HEX_JSON: { type: "json", pattern: "^[a-f0-9]{8}$" } },
     ];
     for (const fields of cases) {
       const parsed = parseSchema({ fields });

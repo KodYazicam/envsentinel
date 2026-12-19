@@ -133,6 +133,33 @@ describe("standard JSON Schema import", () => {
     );
   });
 
+  it("de-duplicates mixed-type enum members after stringification", () => {
+    const schema = parseSchema({ type: "object", properties: { A: { enum: [1, "1"] } } });
+    expect(schema.fields.A).toMatchObject({ type: "enum", values: ["1"] });
+  });
+
+  it("does not apply string keywords to non-string enum members", () => {
+    const schema = parseSchema({
+      type: "object",
+      properties: { A: { enum: [1, 2], minLength: 2 } },
+    });
+    expect(schema.fields.A.minLength).toBeUndefined();
+    expect(validateEnv({ A: "1" }, schema).ok).toBe(true);
+  });
+
+  it("filters string enum members by the string keywords", () => {
+    const schema = parseSchema({
+      type: "object",
+      properties: {
+        A: { enum: ["a", "bb"], minLength: 2 },
+        B: { enum: ["a", 1], minLength: 2 },
+      },
+    });
+    expect(schema.fields.A.values).toEqual(["bb"]);
+    expect(schema.fields.B.values).toEqual(["1"]);
+    expect(validateEnv({ A: "bb", B: "1" }, schema).ok).toBe(true);
+  });
+
   it("supports boolean property schemas", () => {
     const schema = parseSchema({
       type: "object",
@@ -212,7 +239,9 @@ describe("standard JSON Schema import", () => {
     expect(schema.fields.PORT).toMatchObject({ min: 1, max: 65535 });
     expect(schema.fields.NAME).toMatchObject({ minLength: 2, maxLength: 4 });
     expect(schema.fields.URL).toMatchObject({ type: "url", minLength: 10 });
-    expect(schema.fields.MODE).toMatchObject({ type: "enum", minLength: 3 });
+    expect(schema.fields.MODE).toMatchObject({ type: "enum", values: ["dev", "production"] });
+    // The enum members carry the length keywords, so the field does not.
+    expect(schema.fields.MODE.minLength).toBeUndefined();
     // JSON Schema applies length keywords to strings only.
     expect(schema.fields.DEBUG.minLength).toBeUndefined();
     expect(schema.fields.CONFIG.minLength).toBeUndefined();
@@ -326,6 +355,19 @@ describe("standard JSON Schema import", () => {
       properties: { A: { $ref: "#/$defs/any", description: "free form" } },
     });
     expect(schema.fields.A).toMatchObject({ type: "string", description: "free form" });
+  });
+
+  it("rejects a $ref fragment that is not a JSON pointer", () => {
+    expect(() =>
+      parseSchema({
+        type: "object",
+        properties: { PORT: { $ref: "#port" } },
+        $defs: { port: { $anchor: "port", type: "integer" } },
+      }),
+    ).toThrow(/unsupported "\$ref" fragment/);
+    expect(() =>
+      parseSchema({ type: "object", properties: { A: { $ref: "#foo/bar" } } }),
+    ).toThrow(/unsupported "\$ref" fragment/);
   });
 
   it("rejects unresolved, circular, external, and non-schema refs", () => {

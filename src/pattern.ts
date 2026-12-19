@@ -248,6 +248,7 @@ class Parser {
       this.pos += 3;
       return { kind: "chars", chars: ANY_CHAR };
     }
+    const start = this.pos;
     this.pos += 1; // [
     let negated = false;
     if (this.peek() === "^") {
@@ -296,8 +297,18 @@ class Parser {
         ([from, to]) => code >= (from.codePointAt(0) ?? 0) && code <= (to.codePointAt(0) ?? 0),
       );
     };
-    const universe = ["a", "z", "A", "Z", "0", "9", "_", "-", ".", " ", "x", "1", ":", "/"];
-    return { kind: "chars", chars: universe.filter((char) => !member(char)).slice(0, 8) };
+    // `member` only knows one representative per class escape (`\w` is "a"),
+    // so it keeps characters the real class rejects and can hide the ones it
+    // accepts. Ask the real class RegExp when it compiles.
+    let accepts = (char: string): boolean => !member(char);
+    try {
+      const real = new RegExp(this.source.slice(start, this.pos));
+      accepts = (char) => real.test(char);
+    } catch {
+      // Keep the structural guess for a class RegExp cannot compile.
+    }
+    const universe = ["a", "z", "A", "Z", "0", "9", "_", "-", ".", " ", "x", "1", ":", "/", "!", "@", "#"];
+    return { kind: "chars", chars: universe.filter(accepts).slice(0, 8) };
   }
 
   private classChar(): string {
@@ -445,7 +456,7 @@ function generate(node: RegexNode, options: GenerateOptions): string[] {
     case "empty":
       return [""];
     case "chars":
-      return node.chars.slice(0, 6);
+      return node.chars;
     case "alt": {
       const results: string[] = [];
       for (const option of node.options) {
@@ -460,12 +471,16 @@ function generate(node: RegexNode, options: GenerateOptions): string[] {
       return generateSequence(node.nodes, options);
     case "repeat": {
       const results: string[] = [];
-      const parts = generate(node.node, options);
-      for (const count of repeatCounts(node, options)) {
-        for (const part of parts.slice(0, 3)) {
-          // Checked before repeat() allocates: a long part times a big count
-          // can be far past the budget, and the result would be discarded.
-          if (part.length * count > options.maxLength) continue;
+      const counts = repeatCounts(node, options);
+      // Zero repetitions match no matter what the child is: the child may
+      // itself have no sample that fits the budget (`(?:a{10})?`).
+      if (counts.includes(0)) addUnique(results, "", options);
+      const parts = generate(node.node, options).sort((a, b) => a.length - b.length);
+      for (const count of counts) {
+        if (count === 0) continue;
+        for (const part of parts) {
+          // Parts are shortest first, so every later one is over budget too.
+          if (part.length * count > options.maxLength) break;
           addUnique(results, part.repeat(count), options);
           if (results.length >= options.limit) return results;
         }
