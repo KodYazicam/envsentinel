@@ -20,7 +20,11 @@ export function stripBom(text: string): string {
  * contain secret-looking defaults, so keep only the reason.
  */
 export function jsonErrorReason(message: string): string {
-  return message.replace(/, "[\s\S]*" is not valid JSON$/, "").replace(/ is not valid JSON$/, "");
+  // V8 quotes the offending input after the reason; long inputs are quoted
+  // with a leading `...`. Drop the whole quoted snippet either way.
+  return message
+    .replace(/, (?:\.\.\.)?"[\s\S]*" is not valid JSON$/, "")
+    .replace(/ is not valid JSON$/, "");
 }
 
 /** Read a text file, prefixing I/O failures with the caller's label. */

@@ -25,6 +25,8 @@ const UNSUPPORTED = [
   "dependentRequired",
   "propertyNames",
   "unevaluatedProperties",
+  "$dynamicRef",
+  "$recursiveRef",
 ] as const;
 
 function fail(source: string, message: string): never {
@@ -90,40 +92,54 @@ interface EnumValues {
   values: string[];
   /** Stringified values that came from a string member: string keywords apply. */
   stringMembers: Set<string>;
+  /** Stringified values that came from a non-string member: string keywords do not. */
+  scalarMembers: Set<string>;
 }
 
 function enumFrom(property: Record<string, unknown>, source: string, label: string): EnumValues | undefined {
+  let members: unknown[] | undefined;
   if (property.enum !== undefined) {
     if (!Array.isArray(property.enum) || property.enum.length === 0) {
       fail(source, `${label}: "enum" must be a non-empty array`);
     }
     // `null` is how JSON Schema spells "absent"; an env value is a string and
     // the field simply stays unset, so a nullable enum keeps its other members.
-    const members = property.enum.filter((value) => value !== null);
+    members = property.enum.filter((value) => value !== null);
     if (members.length === 0) {
       fail(source, `${label}: "enum" allows only null, which an env value cannot be`);
     }
-    return enumValuesOf(members, source, label);
   }
   if (property.const !== undefined) {
     if (property.const === null) {
       fail(source, `${label}: "const" is null, which an env value cannot be`);
     }
-    return enumValuesOf([property.const], source, label);
+    // `enum` and `const` both apply: a value has to be a member of the enum
+    // and equal to the const, so the effective set is their intersection.
+    if (members === undefined) {
+      members = [property.const];
+    } else {
+      const matching = members.filter((member) => member === property.const);
+      if (matching.length === 0) {
+        fail(source, `${label}: "const" is not one of the "enum" values`);
+      }
+      members = matching;
+    }
   }
-  return undefined;
+  return members === undefined ? undefined : enumValuesOf(members, source, label);
 }
 
 function enumValuesOf(members: unknown[], source: string, label: string): EnumValues {
   const values: string[] = [];
   const stringMembers = new Set<string>();
+  const scalarMembers = new Set<string>();
   for (const member of members) {
     const value = enumValue(member, source, label);
     if (typeof member === "string") stringMembers.add(value);
+    else scalarMembers.add(value);
     // 1 and "1" are distinct JSON Schema members but the same env string.
     if (!values.includes(value)) values.push(value);
   }
-  return { values, stringMembers };
+  return { values, stringMembers, scalarMembers };
 }
 
 function defaultValue(value: unknown, source: string, label: string): string {
@@ -348,6 +364,9 @@ function convertProperty(
       }
     }
     values = values.filter((value) => {
+      // A value that also came from a number or boolean member is settable
+      // as-is: string keywords never applied to that member.
+      if (enumValues!.scalarMembers.has(value)) return true;
       if (!enumValues!.stringMembers.has(value)) return true;
       if (minLength !== undefined && value.length < minLength) return false;
       if (maxLength !== undefined && value.length > maxLength) return false;

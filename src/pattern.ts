@@ -524,15 +524,24 @@ export function patternSamples(pattern: string, options: PatternSampleOptions = 
   } catch {
     return [];
   }
-  const generated = generate(node, { minLength, maxLength, limit: limit * 4 });
-  const seen = new Set<string>();
-  const samples: string[] = [];
-  for (const value of generated) {
-    if (value.length < minLength || value.length > maxLength) continue;
-    if (!regex.test(value) || seen.has(value)) continue;
-    seen.add(value);
-    samples.push(value);
-    if (samples.length >= limit) break;
+  const collect = (cap: number): string[] => {
+    const generated = generate(node, { minLength, maxLength: cap, limit: limit * 4 });
+    const seen = new Set<string>();
+    const samples: string[] = [];
+    for (const value of generated) {
+      if (value.length < minLength || value.length > cap) continue;
+      if (!regex.test(value) || seen.has(value)) continue;
+      seen.add(value);
+      samples.push(value);
+      if (samples.length >= limit) break;
+    }
+    return samples;
+  };
+  const samples = collect(maxLength);
+  // Without an explicit cap the caller only got the default budget: a pattern
+  // that needs more room (e.g. ^[a-z]{300}$) still gets one bounded retry.
+  if (samples.length > 0 || options.maxLength !== undefined || maxLength >= MAX_SAMPLE_LENGTH) {
+    return samples;
   }
-  return samples;
+  return collect(MAX_SAMPLE_LENGTH);
 }
