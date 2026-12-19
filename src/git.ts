@@ -207,10 +207,13 @@ export function parseBatchOutput(output: Buffer): Map<string, string> {
     const header = output.subarray(offset, newline).toString("utf8");
     offset = newline + 1;
     const [sha, type, sizeText] = header.split(" ");
-    if (type !== "blob" || sha === undefined || sizeText === undefined) continue;
+    // "<sha> missing" has no payload; every other record carries `size` bytes.
+    if (sha === undefined || sizeText === undefined) continue;
     const size = Number(sizeText);
     if (!Number.isFinite(size) || offset + size > output.length) break;
-    contents.set(sha, output.subarray(offset, offset + size).toString("utf8"));
+    // A non-blob record (a commit, a tag) still has a payload: skip it, or
+    // its bytes would be read as the next record's header.
+    if (type === "blob") contents.set(sha, output.subarray(offset, offset + size).toString("utf8"));
     offset += size;
     // The batch protocol writes one trailing newline after each content.
     if (output[offset] === 0x0a) offset += 1;

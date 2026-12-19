@@ -307,4 +307,16 @@ describe("history git plumbing", () => {
     expect(parsed.get("2".repeat(40))).toBe(two);
     expect(parsed.has("3".repeat(40))).toBe(false);
   });
+
+  it("skips the payload of a non-blob record", () => {
+    const message = "commit message\n\nsecond line\n";
+    const blob = "A=1\n";
+    const output = Buffer.concat([
+      Buffer.from(`${"4".repeat(40)} commit ${Buffer.byteLength(message)}\n${message}\n`),
+      Buffer.from(`${"5".repeat(40)} blob ${Buffer.byteLength(blob)}\n${blob}\n`),
+    ]);
+    const parsed = parseBatchOutput(output);
+    expect(parsed.get("5".repeat(40))).toBe(blob);
+    expect(parsed.has("4".repeat(40))).toBe(false);
+  });
 });

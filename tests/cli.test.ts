@@ -373,6 +373,14 @@ describe("cli command surface", () => {
     expect(result.err.join("\n")).toContain("unknown command: nope");
   });
 
+  it("rejects an inherited Object member as a command", () => {
+    for (const name of ["constructor", "toString", "hasOwnProperty", "__proto__"]) {
+      const result = capture(() => run([name]));
+      expect(result.code).toBe(1);
+      expect(result.err.join("\n")).toContain(`unknown command: ${name}`);
+    }
+  });
+
   it("fails diff when the example file is missing", () => {
     const dir = project({ fields: {} });
     const result = capture(() => run(["diff"], dir));

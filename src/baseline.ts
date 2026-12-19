@@ -19,8 +19,13 @@ export interface Baseline {
   leaks: BaselineEntry[];
 }
 
+/** A baseline may be written on one OS and applied on another. */
+function normalizePath(file: string): string {
+  return file.replace(/\\/g, "/");
+}
+
 function entryId(entry: { file: string; kind: string; hash: string }): string {
-  return `${entry.file}\u0000${entry.kind}\u0000${entry.hash}`;
+  return `${normalizePath(entry.file)}\u0000${entry.kind}\u0000${entry.hash}`;
 }
 
 function byText(a: string, b: string): number {
