@@ -62,9 +62,27 @@ const URL_CREDENTIAL = /[a-z][a-z0-9+.-]*:\/\/[^\s/@]*@/i;
 /**
  * A `key: value` pair inside prose, the shape of `# password: hunter2`. Only a
  * credential-looking key drops the block; `# HTTP port: 3000` is documentation.
- * Global, so every pair in the prose is checked, not only the first one.
+ * Global, so every pair in the prose is checked, not only the first one: the
+ * value is not consumed (only a lookahead requires it), so `# notes: see
+ * token: hunter2` yields both `notes` and `token` instead of hiding the second
+ * pair inside the first match.
  */
-const COLON_ASSIGNMENT = /(?:^|\s)([A-Za-z_][A-Za-z0-9_.-]*)\s*:\s*\S/g;
+const COLON_ASSIGNMENT = /(?<=^|\s)([A-Za-z_][A-Za-z0-9_.-]*)\s*:\s*(?=\S)/g;
+
+/**
+ * An assignment in prose, the shape of `# OLD_TOKEN=...`. The key may use the
+ * same separators as a real variable name (`db.password`, `db-password`), and
+ * any assignment drops the block: the value can be anything.
+ */
+const EQUALS_ASSIGNMENT = /(?:^|\s)[A-Za-z_][A-Za-z0-9_.-]*\s*=/;
+
+/**
+ * A scan-suppression marker has no meaning in a schema description, but the
+ * scanner honors it: `# rotate sk-... envsentinel-ignore` would hide the
+ * secret from the check below and the comment would be committed. The markers
+ * are stripped before scanning, never from the kept description.
+ */
+const IGNORE_MARKER = /envsentinel-ignore[\w-]*/g;
 
 /**
  * The description is committed inside env.schema.json, so it must never carry
@@ -75,8 +93,8 @@ const COLON_ASSIGNMENT = /(?:^|\s)([A-Za-z_][A-Za-z0-9_.-]*)\s*:\s*\S/g;
  */
 function safeDescription(description: string | undefined): string | undefined {
   if (!description) return undefined;
-  if (scanText("<comment>", description).length > 0) return undefined;
-  if (/(?:^|\s)[A-Za-z_][A-Za-z0-9_]*\s*=/.test(description)) return undefined;
+  if (scanText("<comment>", description.replace(IGNORE_MARKER, "")).length > 0) return undefined;
+  if (EQUALS_ASSIGNMENT.test(description)) return undefined;
   if (URL_CREDENTIAL.test(description)) return undefined;
   // Every pair is inspected: an ordinary one earlier in the prose must not
   // hide a credential one later. matchAll iterates a copy, so the shared `g`

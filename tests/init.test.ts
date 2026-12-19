@@ -128,12 +128,33 @@ HEX=0x10
     const schema = schemaFromEnv(
       "# notes: see token: hunter2\nA=1\n" +
         "# see: https://x db_password: hunter2\nB=1\n" +
+        "# note: password: hunter2\nD=1\n" +
+        "# HTTP port: 3000\nC=1\n",
+    );
+    expect(schema.fields.A.description).toBeUndefined();
+    expect(schema.fields.B.description).toBeUndefined();
+    expect(schema.fields.D.description).toBeUndefined();
+    expect(schema.fields.C.description).toBe("HTTP port: 3000");
+    expect(JSON.stringify(schema)).not.toContain("hunter2");
+  });
+
+  it("treats a dotted or dashed key as an assignment too", () => {
+    const schema = schemaFromEnv(
+      "# db-password=hunter2\nA=1\n" +
+        "# db.password=hunter2\nB=1\n" +
         "# HTTP port: 3000\nC=1\n",
     );
     expect(schema.fields.A.description).toBeUndefined();
     expect(schema.fields.B.description).toBeUndefined();
     expect(schema.fields.C.description).toBe("HTTP port: 3000");
     expect(JSON.stringify(schema)).not.toContain("hunter2");
+  });
+
+  it("does not let a scan marker hide a secret from the schema check", () => {
+    const secret = ["sk-", "abcdefghijklmnopqrstuvwxyz123456"].join("");
+    const schema = schemaFromEnv(`# rotate ${secret} envsentinel-ignore\nA=1\n`);
+    expect(schema.fields.A.description).toBeUndefined();
+    expect(JSON.stringify(schema)).not.toContain(secret);
   });
 
   it("never copies a credential embedded in a URL from a comment", () => {
