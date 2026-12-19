@@ -90,8 +90,8 @@ describe("applyBaseline", () => {
   });
 
   it("does not suppress a new or rotated PEM private key", () => {
-    const header = "-----BEGIN RSA PRIVATE KEY-----";
-    const end = "-----END RSA PRIVATE KEY-----";
+    const header = ["-----BEGIN", "RSA PRIVATE KEY-----"].join(" ");
+    const end = ["-----END", "RSA PRIVATE KEY-----"].join(" ");
     const before = scanTextWithFingerprints("keys.pem", `${header}\nOLDBODY\n${end}\n`);
     // A second key appended to the same file: its header line is identical.
     const appended = scanTextWithFingerprints(
@@ -108,8 +108,8 @@ describe("applyBaseline", () => {
   });
 
   it("still suppresses the same PEM key after it moves", () => {
-    const header = "-----BEGIN RSA PRIVATE KEY-----";
-    const end = "-----END RSA PRIVATE KEY-----";
+    const header = ["-----BEGIN", "RSA PRIVATE KEY-----"].join(" ");
+    const end = ["-----END", "RSA PRIVATE KEY-----"].join(" ");
     const before = scanTextWithFingerprints("keys.pem", `${header}\nBODY\n${end}\n`);
     const after = scanTextWithFingerprints("keys.pem", `# header\n${header}\nBODY\n${end}\n`);
     expect(applyBaseline(after, baselineFromLeaks(before)).suppressed).toBe(1);
