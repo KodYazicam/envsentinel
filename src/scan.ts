@@ -26,6 +26,24 @@ function lineFingerprint(line: string): string {
   return createHash("sha256").update(line.trim()).digest("hex");
 }
 
+/** The END line that closes the PEM block a BEGIN header opened. */
+const PRIVATE_KEY_END = /-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/;
+
+/**
+ * Fingerprint of a PEM private key: the BEGIN header alone is identical for
+ * every key of a type, so a baseline built from it would suppress a rotated or
+ * newly added key forever. The whole block is hashed instead. An unterminated
+ * block (or one that begins and ends on the same line) falls back to the line.
+ */
+function privateKeyFingerprint(lines: string[], start: number): string {
+  for (let end = start + 1; end < lines.length && end - start <= 512; end += 1) {
+    if (PRIVATE_KEY_END.test(lines[end])) {
+      return createHash("sha256").update(lines.slice(start, end + 1).join("\n")).digest("hex");
+    }
+  }
+  return lineFingerprint(lines[start]);
+}
+
 const SECRET_VALUE = [
   { kind: "aws-access-key", regex: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g },
   { kind: "github-token", regex: /\bgh[pousr]_[A-Za-z0-9_]{20,}\b/g },
@@ -443,7 +461,14 @@ export function scanTextWithFingerprints(
       regex.lastIndex = 0;
       if (regex.test(line)) {
         known = true;
-        leaks.push({ file, line: i + 1, kind, key, fingerprint: lineFingerprint(line) });
+        leaks.push({
+          file,
+          line: i + 1,
+          kind,
+          key,
+          fingerprint:
+            kind === "private-key" ? privateKeyFingerprint(lines, i) : lineFingerprint(line),
+        });
       }
     }
     // The fallback only runs when no provider pattern already explained the

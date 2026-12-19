@@ -88,6 +88,32 @@ describe("applyBaseline", () => {
     const plain = [{ file: "a.env", line: 1, kind: "openai-key" }];
     expect(applyBaseline(plain, baselineFromLeaks(leaks)).kept).toEqual(plain);
   });
+
+  it("does not suppress a new or rotated PEM private key", () => {
+    const header = "-----BEGIN RSA PRIVATE KEY-----";
+    const end = "-----END RSA PRIVATE KEY-----";
+    const before = scanTextWithFingerprints("keys.pem", `${header}\nOLDBODY\n${end}\n`);
+    // A second key appended to the same file: its header line is identical.
+    const appended = scanTextWithFingerprints(
+      "keys.pem",
+      `${header}\nOLDBODY\n${end}\n${header}\nNEWBODY\n${end}\n`,
+    );
+    const result = applyBaseline(appended, baselineFromLeaks(before));
+    expect(result.suppressed).toBe(1);
+    expect(result.kept.map((leak) => leak.line)).toEqual([4]);
+
+    // The body changed in place: the same header must not hide it either.
+    const rotated = scanTextWithFingerprints("keys.pem", `${header}\nNEWBODY\n${end}\n`);
+    expect(applyBaseline(rotated, baselineFromLeaks(before)).suppressed).toBe(0);
+  });
+
+  it("still suppresses the same PEM key after it moves", () => {
+    const header = "-----BEGIN RSA PRIVATE KEY-----";
+    const end = "-----END RSA PRIVATE KEY-----";
+    const before = scanTextWithFingerprints("keys.pem", `${header}\nBODY\n${end}\n`);
+    const after = scanTextWithFingerprints("keys.pem", `# header\n${header}\nBODY\n${end}\n`);
+    expect(applyBaseline(after, baselineFromLeaks(before)).suppressed).toBe(1);
+  });
 });
 
 describe("loadBaseline", () => {
