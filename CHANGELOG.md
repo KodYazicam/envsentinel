@@ -5,6 +5,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.16.1] - 2026-12-19
+
+A robustness patch for `--expand`. No behavior change for real env files.
+
+Related: [#180 - fix(expand): bound nested default words by the depth limit](https://github.com/KodYazicam/envsentinel/pull/180).
+
+### Fixed
+
+- A default word (`${NAME:-word}` / `${NAME-word}`) counts as an expansion
+  level: a chain of nested defaults stops at the depth limit with the usual
+  warning instead of overflowing the call stack.
+  ([#180](https://github.com/KodYazicam/envsentinel/pull/180), closes
+  [#179](https://github.com/KodYazicam/envsentinel/issues/179))
+
 ## [1.16.0] - 2026-12-18
 
 A hook-management feature minor. The pre-commit secret scan is installed
