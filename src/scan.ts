@@ -41,6 +41,9 @@ const SECRET_VALUE = [
   { kind: "stripe-webhook", regex: /\bwhsec_[A-Za-z0-9]{16,}\b/g },
   { kind: "private-key", regex: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/g },
   { kind: "age-secret-key", regex: /\bAGE-SECRET-KEY-1[0-9A-Z]{58}\b/g },
+  // header.payload.signature, base64url: a Bearer token, a Supabase key, a
+  // session token. The header is a JSON object, so it always starts "eyJ".
+  { kind: "jwt", regex: /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g },
   { kind: "slack-token", regex: /\bxox[abceprsd]-[A-Za-z0-9-]{10,}\b/g },
   { kind: "slack-webhook", regex: /\bhttps:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9/_-]{10,}\b/g },
   { kind: "discord-webhook", regex: /\bhttps:\/\/(?:discord|discordapp)\.com\/api\/webhooks\/\d+\/[A-Za-z0-9_-]{20,}\b/g },

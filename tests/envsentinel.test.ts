@@ -419,6 +419,16 @@ describe("secret pattern fixtures", () => {
     { kind: "doppler-token", value: parts("dp.pt.", "a".repeat(43)) },
     { kind: "doppler-token", value: parts("dp.st.", "a".repeat(43)) },
     { kind: "terraform-cloud-token", value: parts("a".repeat(14), ".atlasv1.", "b".repeat(60)) },
+    {
+      kind: "jwt",
+      value: parts(
+        "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
+        ".",
+        "eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ",
+        ".",
+        "SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c",
+      ),
+    },
   ];
 
   const negativeFixtures: Array<{ kind: string; value: string }> = [
@@ -488,6 +498,12 @@ describe("secret pattern fixtures", () => {
     { kind: "grafana-token", value: parts("glsa_", "a".repeat(31), "_", "b".repeat(8)) },
     { kind: "doppler-token", value: parts("dp.xx.", "a".repeat(43)) },
     { kind: "terraform-cloud-token", value: parts("a".repeat(13), ".atlasv1.", "b".repeat(60)) },
+    {
+      kind: "jwt",
+      value: parts("eyJhbGciOiJIUzI1NiJ9", ".", "eyJzdWIiOiIxMjM0NTY3ODkwIn0"),
+    },
+    { kind: "jwt", value: parts("eyJhbGciOiJIUzI1NiJ9") },
+    { kind: "jwt", value: parts("eyJhbGci", ".", "eyJzdWIi", ".", "c2lnbmF0dXJl") },
   ];
 
   it.each(positiveFixtures)("detects $kind", ({ kind, value }) => {

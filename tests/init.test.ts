@@ -152,6 +152,21 @@ HEX=0x10
     expect(text).not.toContain("token@");
   });
 
+  it("never copies a JWT from a comment", () => {
+    const jwt = [
+      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
+      "eyJzdWIiOiIxMjM0NTY3ODkwIn0",
+      "dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U",
+    ].join(".");
+    const schema = schemaFromEnv(
+      `# Bearer ${jwt}\nA=1\n# ${jwt}\nB=1\n# just prose\nC=1\n`,
+    );
+    expect(schema.fields.A.description).toBeUndefined();
+    expect(schema.fields.B.description).toBeUndefined();
+    expect(schema.fields.C.description).toBe("just prose");
+    expect(JSON.stringify(schema)).not.toContain("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9");
+  });
+
   it("keeps the last assignment for a duplicate key", () => {
     const schema = schemaFromEnv("A=1\nA=hello\n");
     expect(schema.fields.A.type).toBe("string");
