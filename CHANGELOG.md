@@ -5,6 +5,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.17.7] - 2026-12-19
+
+A correctness patch for example generation: the pattern sampler pads a short
+sample when the regex is unanchored. No new commands or flags.
+
+Related: [#244](https://github.com/KodYazicam/envsentinel/pull/244).
+
+### Fixed
+
+- `example` no longer gives up on a satisfiable pattern that is unanchored on
+  one side: `patternSamples` tries padded variants of a short sample and keeps
+  only what the real RegExp accepts, so `^https?://` with `minLength: 9` (or
+  `abc$` with `minLength: 5`) produces a placeholder instead of "cannot
+  generate an example value".
+  ([#244](https://github.com/KodYazicam/envsentinel/pull/244), closes
+  [#243](https://github.com/KodYazicam/envsentinel/issues/243))
+
 ## [1.17.6] - 2026-12-19
 
 A correctness patch for sequence pattern sampling, reference expansion, path
