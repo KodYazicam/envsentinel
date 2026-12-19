@@ -5,6 +5,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.16.4] - 2026-12-19
+
+A correctness patch for `--expand`. No change for ordinary references.
+
+Related: [#186 - fix(expand): do not count an escaped dollar as opening a nested reference](https://github.com/KodYazicam/envsentinel/pull/186).
+
+### Fixed
+
+- An escaped dollar (`\${`) is literal text, so its brace no longer opens a
+  nested reference: `${A:-\${B}` expands the outer reference with the default
+  word `${B`, like a shell, instead of staying literal.
+  ([#186](https://github.com/KodYazicam/envsentinel/pull/186), closes
+  [#185](https://github.com/KodYazicam/envsentinel/issues/185))
+
 ## [1.16.3] - 2026-12-19
 
 A security patch for `init`. No change for ordinary comments.
