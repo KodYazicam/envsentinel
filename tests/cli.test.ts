@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -564,6 +564,28 @@ describe("cli command surface", () => {
     const result = capture(() => run(["example", "-o", "output.txt"], dir));
     expect(result.code).toBe(1);
     expect(result.err.join("\n")).toContain("refusing to overwrite the env file output.txt");
+    expect(readFileSync(join(dir, ".env"), "utf8")).toBe(env);
+  });
+
+  it("refuses a dangling output symlink that points at an env file", () => {
+    const dir = project({ fields: { A: { type: "string", default: "1" } } });
+    symlinkSync(join(dir, ".env"), join(dir, "output.txt"));
+
+    const result = capture(() => run(["example", "-o", "output.txt"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("refusing to overwrite the env file output.txt");
+    expect(existsSync(join(dir, ".env"))).toBe(false);
+  });
+
+  it("refuses to write through a hardlink", () => {
+    const dir = project({ fields: { A: { type: "string", default: "1" } } });
+    const env = "SECRET=keep-me\n";
+    writeFileSync(join(dir, ".env"), env);
+    linkSync(join(dir, ".env"), join(dir, "output.txt"));
+
+    const result = capture(() => run(["example", "-o", "output.txt"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("refusing to overwrite output.txt: it is hardlinked");
     expect(readFileSync(join(dir, ".env"), "utf8")).toBe(env);
   });
 
