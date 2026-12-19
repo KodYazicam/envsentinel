@@ -252,6 +252,11 @@ describe("codegen", () => {
     expect(exampleFromSchema(schema)).toContain("DATABASE_URL=postgres://user:pass@localhost:5432/app");
   });
 
+  it("completes a sqlite url pattern with a path", () => {
+    const example = exampleFromSchema(parseSchema({ fields: { DB: { type: "url", pattern: "^sqlite://" } } }));
+    expect(example).toContain("DB=sqlite://localhost:6379/app.db");
+  });
+
   it("keeps an optional field with an empty default optional", () => {
     // check counts an empty value as missing, so an empty default never
     // yields a value: the Env type must not promise one.

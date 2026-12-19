@@ -532,9 +532,14 @@ function completeSample(sample: string, field: FieldSchema): string | undefined 
     case "url": {
       // "rediss://" is a scheme with no host: add one, keeping the sample as
       // a prefix so an unanchored pattern still matches.
-      if (/^[a-z][a-z0-9+.-]*:\/\/$/i.test(sample)) return `${sample}localhost:6379`;
-      if (/^[a-z][a-z0-9+.-]*:$/i.test(sample)) return `${sample}//localhost:6379`;
-      return undefined;
+      const authority = /^[a-z][a-z0-9+.-]*:\/\/$/i.test(sample)
+        ? `${sample}localhost:6379`
+        : /^[a-z][a-z0-9+.-]*:$/i.test(sample)
+          ? `${sample}//localhost:6379`
+          : undefined;
+      if (authority === undefined) return undefined;
+      // sqlite URLs are path-based: a host alone leaves an empty pathname.
+      return /^sqlite:/i.test(authority) ? `${authority}/app.db` : authority;
     }
     case "email":
       return sample.includes("@") ? `${sample}example.com` : `${sample}@example.com`;

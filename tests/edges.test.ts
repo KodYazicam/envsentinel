@@ -57,6 +57,22 @@ describe("project loading", () => {
     expect(message).not.toContain("sk-do-not-echo-this");
   });
 
+  it("does not echo a long truncated snippet in a JSON parse error", () => {
+    const dir = temp("project-broken-long");
+    writeFileSync(
+      join(dir, "env.schema.json"),
+      '{"LONG_PREFIX_FIELD_NAME": 1, "API_KEY": ["sk-do-not-echo-this",]}',
+    );
+    let message = "";
+    try {
+      loadSchema(dir);
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toMatch(/env\.schema\.json: invalid JSON/);
+    expect(message).not.toContain("do-not-echo");
+  });
+
   it("loads a schema saved with a UTF-8 BOM", () => {
     const dir = temp("project-bom");
     writeFileSync(
@@ -271,6 +287,16 @@ describe("scan ignore directives", () => {
   it("skips exactly the next line after envsentinel-ignore-next-line", () => {
     const source = `# envsentinel-ignore-next-line\nA=${secret}\nB=${secret}\n`;
     expect(scanText("fixture.env", source).map((leak) => leak.line)).toEqual([3]);
+  });
+
+  it("does not skip the marker line itself with envsentinel-ignore-next-line", () => {
+    const source = `A=${secret} # envsentinel-ignore-next-line\nB=${secret}\nC=${secret}\n`;
+    expect(scanText("fixture.env", source).map((leak) => leak.line)).toEqual([1, 3]);
+  });
+
+  it("keeps stacked next-line markers pointing at the line after them", () => {
+    const source = `# envsentinel-ignore-next-line\n# envsentinel-ignore-next-line\nA=${secret}\n`;
+    expect(scanText("fixture.env", source)).toEqual([]);
   });
 
   it("skips the whole file with envsentinel-ignore-file", () => {

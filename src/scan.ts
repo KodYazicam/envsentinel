@@ -30,16 +30,29 @@ function lineFingerprint(line: string): string {
 const PRIVATE_KEY_END = /-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/;
 
 /**
+ * For every line index, the index of the first END line at or after it (or
+ * -1). Computed once per scan so a long PEM block is hashed whole without
+ * making the scan quadratic on a file full of unterminated BEGIN headers.
+ */
+function nextPrivateKeyEnds(lines: string[]): number[] {
+  const next = new Array<number>(lines.length + 1).fill(-1);
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    next[i] = PRIVATE_KEY_END.test(lines[i]) ? i : next[i + 1];
+  }
+  return next;
+}
+
+/**
  * Fingerprint of a PEM private key: the BEGIN header alone is identical for
  * every key of a type, so a baseline built from it would suppress a rotated or
- * newly added key forever. The whole block is hashed instead. An unterminated
- * block (or one that begins and ends on the same line) falls back to the line.
+ * newly added key forever. The whole block is hashed instead, however long it
+ * is. An unterminated block (or one that begins and ends on the same line)
+ * falls back to the line.
  */
-function privateKeyFingerprint(lines: string[], start: number): string {
-  for (let end = start + 1; end < lines.length && end - start <= 512; end += 1) {
-    if (PRIVATE_KEY_END.test(lines[end])) {
-      return createHash("sha256").update(lines.slice(start, end + 1).join("\n")).digest("hex");
-    }
+function privateKeyFingerprint(lines: string[], start: number, ends: number[]): string {
+  const end = ends[start + 1];
+  if (end !== undefined && end !== -1) {
+    return createHash("sha256").update(lines.slice(start, end + 1).join("\n")).digest("hex");
   }
   return lineFingerprint(lines[start]);
 }
@@ -439,18 +452,20 @@ export function scanTextWithFingerprints(
   if (lines.some((line) => ignoreDirective(line) === "file")) return [];
   const leaks: FingerprintedLeak[] = [];
   let ignoreNext = false;
+  let keyEnds: number[] | undefined;
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     const directive = ignoreDirective(line);
     if (ignoreNext) {
       ignoreNext = false;
-      continue;
-    }
-    if (directive === "next-line") {
-      ignoreNext = true;
+      // A marker on the ignored line still points at the line after it.
+      if (directive === "next-line") ignoreNext = true;
       continue;
     }
     if (directive === "line") continue;
+    // `next-line` only skips the following line: the marker line itself is
+    // still scanned, so a secret trailing the marker is not hidden.
+    if (directive === "next-line") ignoreNext = true;
     const pairs = assignmentPairs(line);
     // With several assignments on one line (a JSON object) the variable that
     // owns a matched token cannot be told apart, so the key is only attributed
@@ -467,7 +482,9 @@ export function scanTextWithFingerprints(
           kind,
           key,
           fingerprint:
-            kind === "private-key" ? privateKeyFingerprint(lines, i) : lineFingerprint(line),
+            kind === "private-key"
+              ? privateKeyFingerprint(lines, i, (keyEnds ??= nextPrivateKeyEnds(lines)))
+              : lineFingerprint(line),
         });
       }
     }

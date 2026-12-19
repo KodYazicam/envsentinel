@@ -160,6 +160,40 @@ describe("standard JSON Schema import", () => {
     expect(validateEnv({ A: "bb", B: "1" }, schema).ok).toBe(true);
   });
 
+  it("keeps a mixed-type enum member that a string keyword rejects", () => {
+    const schema = parseSchema({
+      type: "object",
+      properties: { A: { enum: [1, "1"], minLength: 2 } },
+    });
+    expect(schema.fields.A.values).toEqual(["1"]);
+    expect(validateEnv({ A: "1" }, schema).ok).toBe(true);
+  });
+
+  it("applies const and enum together", () => {
+    const schema = parseSchema({
+      type: "object",
+      properties: { A: { enum: ["a", "b"], const: "a" } },
+    });
+    expect(schema.fields.A.values).toEqual(["a"]);
+    expect(validateEnv({ A: "b" }, schema).ok).toBe(false);
+    expect(() =>
+      parseSchema({ type: "object", properties: { A: { enum: ["a"], const: "b" } } }),
+    ).toThrow(/"const" is not one of the "enum" values/);
+  });
+
+  it("rejects $dynamicRef instead of silently ignoring it", () => {
+    expect(() =>
+      parseSchema({
+        $schema: draft,
+        type: "object",
+        properties: { A: { $dynamicRef: "#meta" } },
+      }),
+    ).toThrow(/"\$dynamicRef" is not supported/);
+    expect(() =>
+      parseSchema({ $schema: draft, $recursiveRef: "#" }),
+    ).toThrow(/"\$recursiveRef" is not supported/);
+  });
+
   it("supports boolean property schemas", () => {
     const schema = parseSchema({
       type: "object",

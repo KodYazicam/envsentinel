@@ -81,6 +81,12 @@ describe("patternSamples", () => {
     expect(patternSamples("^a{300}$", { maxLength: 10 })).toEqual([]);
   });
 
+  it("retries at the hard ceiling when the default budget is too short", () => {
+    expect(patternSamples("^[a-z]{300}$")).toContain("a".repeat(300));
+    // An explicit cap is still respected: no silent retry past the caller's budget.
+    expect(patternSamples("^[a-z]{300}$", { maxLength: 256 })).toEqual([]);
+  });
+
   it("keeps a negated class away from its excluded characters", () => {
     const samples = patternSamples("^[^abc]+$");
     expect(samples.length).toBeGreaterThan(0);

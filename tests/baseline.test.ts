@@ -115,6 +115,19 @@ describe("applyBaseline", () => {
     expect(applyBaseline(rotated, baselineFromLeaks(before)).suppressed).toBe(0);
   });
 
+  it("does not suppress a rotated PEM key longer than 512 lines", () => {
+    const header = ["-----BEGIN", "RSA PRIVATE KEY-----"].join(" ");
+    const end = ["-----END", "RSA PRIVATE KEY-----"].join(" ");
+    const block = (tag: string): string =>
+      `${header}\n${Array.from({ length: 520 }, (_, i) => `${tag}${i}`.padEnd(64, "A")).join("\n")}\n${end}\n`;
+    const before = scanTextWithFingerprints("keys.pem", block("OLD"));
+    const after = scanTextWithFingerprints("keys.pem", block("NEW"));
+    expect(applyBaseline(after, baselineFromLeaks(before)).suppressed).toBe(0);
+    // The same long key is still suppressed after it moves.
+    const moved = scanTextWithFingerprints("keys.pem", `# header\n${block("OLD")}`);
+    expect(applyBaseline(moved, baselineFromLeaks(before)).suppressed).toBe(1);
+  });
+
   it("still suppresses the same PEM key after it moves", () => {
     const header = ["-----BEGIN", "RSA PRIVATE KEY-----"].join(" ");
     const end = ["-----END", "RSA PRIVATE KEY-----"].join(" ");
