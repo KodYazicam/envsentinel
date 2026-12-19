@@ -62,8 +62,9 @@ const URL_CREDENTIAL = /[a-z][a-z0-9+.-]*:\/\/[^\s/@]*@/i;
 /**
  * A `key: value` pair inside prose, the shape of `# password: hunter2`. Only a
  * credential-looking key drops the block; `# HTTP port: 3000` is documentation.
+ * Global, so every pair in the prose is checked, not only the first one.
  */
-const COLON_ASSIGNMENT = /(?:^|\s)([A-Za-z_][A-Za-z0-9_.-]*)\s*:\s*\S/;
+const COLON_ASSIGNMENT = /(?:^|\s)([A-Za-z_][A-Za-z0-9_.-]*)\s*:\s*\S/g;
 
 /**
  * The description is committed inside env.schema.json, so it must never carry
@@ -77,8 +78,12 @@ function safeDescription(description: string | undefined): string | undefined {
   if (scanText("<comment>", description).length > 0) return undefined;
   if (/(?:^|\s)[A-Za-z_][A-Za-z0-9_]*\s*=/.test(description)) return undefined;
   if (URL_CREDENTIAL.test(description)) return undefined;
-  const colon = COLON_ASSIGNMENT.exec(description);
-  if (colon && (looksLikeSecretKey(colon[1]) || /^key$/i.test(colon[1]))) return undefined;
+  // Every pair is inspected: an ordinary one earlier in the prose must not
+  // hide a credential one later. matchAll iterates a copy, so the shared `g`
+  // regex keeps no state between calls.
+  for (const colon of description.matchAll(COLON_ASSIGNMENT)) {
+    if (looksLikeSecretKey(colon[1]) || /^key$/i.test(colon[1])) return undefined;
+  }
   return description;
 }
 

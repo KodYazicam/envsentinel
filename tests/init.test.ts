@@ -124,6 +124,18 @@ HEX=0x10
     expect(text).not.toContain("dXNlcjpwYXNz");
   });
 
+  it("checks every colon line in a comment, not only the first", () => {
+    const schema = schemaFromEnv(
+      "# notes: see token: hunter2\nA=1\n" +
+        "# see: https://x db_password: hunter2\nB=1\n" +
+        "# HTTP port: 3000\nC=1\n",
+    );
+    expect(schema.fields.A.description).toBeUndefined();
+    expect(schema.fields.B.description).toBeUndefined();
+    expect(schema.fields.C.description).toBe("HTTP port: 3000");
+    expect(JSON.stringify(schema)).not.toContain("hunter2");
+  });
+
   it("never copies a credential embedded in a URL from a comment", () => {
     const schema = schemaFromEnv(
       "# DB: postgres://admin:hunter2@db.example.com:5432/prod\nDATABASE_URL=postgres://a@b.c/d\n" +
