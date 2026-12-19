@@ -613,6 +613,21 @@ describe("cli command surface", () => {
     expect(readFileSync(join(dir, ".env"), "utf8")).toBe(env);
   });
 
+  it("reports an output path that is a directory as a directory, not a hardlink", () => {
+    const dir = project({ fields: { A: { type: "string", default: "1" } } });
+    mkdirSync(join(dir, "outdir"));
+
+    for (const argv of [
+      ["example", "-o", "outdir"],
+      ["types", "-o", "outdir"],
+    ]) {
+      const result = capture(() => run(argv, dir));
+      expect(result.code).toBe(1);
+      expect(result.err.join("\n")).toContain("refusing to overwrite outdir: it is a directory");
+      expect(result.err.join("\n")).not.toContain("hardlinked");
+    }
+  });
+
   it("fails example without writing when no placeholder satisfies the schema", () => {
     const dir = project({ fields: { URL: { type: "url", maxLength: 5 } } });
     const result = capture(() => run(["example"], dir));

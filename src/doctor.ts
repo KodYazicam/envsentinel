@@ -56,12 +56,12 @@ function count(n: number, word: string, plural = `${word}s`): string {
 }
 
 /**
- * Env files whose git hygiene matters: `.env` and friends, but not the
- * committed examples, which are supposed to be tracked.
+ * Env files whose git hygiene matters: any env file, whatever it is called
+ * (`prod.env`, `secrets.env`), except the committed examples, which are
+ * supposed to be tracked.
  */
 function isGitCheckedEnv(name: string): boolean {
-  const base = basename(name);
-  return base.startsWith(".env") && !/^\.env\.(example|sample|template)$/.test(base);
+  return !/^\.env\.(example|sample|template)$/.test(basename(name));
 }
 
 function checkSchema(

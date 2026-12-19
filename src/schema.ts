@@ -353,7 +353,10 @@ function commentLine(value: string): string {
 export function typesFromSchema(schema: EnvSchema): string {
   const fields = Object.entries(schema.fields)
     .map(([key, field]) => {
-      const optional = field.required === false && field.default === undefined;
+      // An empty default is no default: check treats an empty value as
+      // missing, so validateEnv never produces a value for such a field.
+      const optional =
+        field.required === false && (field.default === undefined || field.default === "");
       const ts = tsType(field);
       const comment = field.description ? `  /** ${sanitizeComment(field.description)} */\n` : "";
       return `${comment}  ${key}${optional ? "?" : ""}: ${ts};`;
