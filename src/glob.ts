@@ -16,13 +16,15 @@ export function matchesSegment(pattern: string, name: string): boolean {
   let star = -1;
   let mark = 0;
   while (n < name.length) {
-    if (p < pattern.length && pattern[p] === name[n]) {
-      p += 1;
-      n += 1;
-    } else if (p < pattern.length && pattern[p] === "*") {
+    if (p < pattern.length && pattern[p] === "*") {
+      // The star is checked first: a name may itself contain a literal `*`,
+      // and the wildcard has to be able to swallow it.
       star = p;
       mark = n;
       p += 1;
+    } else if (p < pattern.length && pattern[p] === name[n]) {
+      p += 1;
+      n += 1;
     } else if (star >= 0 && name[mark] !== "/") {
       // Let the last star swallow one more character and retry the rest.
       mark += 1;

@@ -41,6 +41,14 @@ describe("matchesSegment", () => {
     expect(matchesSegment("*/x", "a/x")).toBe(true);
   });
 
+  it("matches a name that contains a literal star", () => {
+    // `*` stands for any run of characters, including another `*`.
+    expect(matchesSegment("*", "*a")).toBe(true);
+    expect(matchesSegment("*.env", "*x.env")).toBe(true);
+    expect(matchesSegment("src*", "src*x")).toBe(true);
+    expect(matchesSegment("a*b", "a*b")).toBe(true);
+  });
+
   it("stays fast on a star-heavy pattern that almost matches", () => {
     // Under the old RegExp implementation this is exponential (minutes for
     // these sizes); the two-pointer matcher finishes instantly. The test
