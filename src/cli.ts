@@ -261,14 +261,19 @@ function isEnvOutput(path: string): boolean {
 /**
  * Why writing `out` would clobber a file the generator does not own, or
  * undefined when it is safe: an env file, directly or through a symlink
- * (including a dangling one), or a hardlinked file, whose content is shared
- * with another name that no path resolution can see.
+ * (including a dangling one), a hardlinked file, whose content is shared
+ * with another name that no path resolution can see, or a directory, which
+ * cannot be written at all.
  */
-function outputConflict(cwd: string, out: string): "env" | "hardlink" | undefined {
+function outputConflict(cwd: string, out: string): "env" | "hardlink" | "directory" | undefined {
   const path = resolve(cwd, out);
   if (isEnvOutput(path) || isEnvOutput(realTarget(path))) return "env";
   try {
-    if (statSync(path).nlink > 1) return "hardlink";
+    const stat = statSync(path);
+    // A directory always has at least two links (`.` and `..`), so the
+    // hardlink check would misreport it: it is simply not a file.
+    if (stat.isDirectory()) return "directory";
+    if (stat.nlink > 1) return "hardlink";
   } catch {
     // Missing file: nothing is shared yet.
   }
@@ -319,6 +324,9 @@ function emitGenerated(
     throw new Error(
       `refusing to overwrite ${out}: it is hardlinked to another file (choose another output path)`,
     );
+  }
+  if (conflict === "directory") {
+    throw new Error(`refusing to overwrite ${out}: it is a directory (choose another output path)`);
   }
   writeOutput(cwd, out, content);
   console.log(`wrote ${out}`);
@@ -968,6 +976,11 @@ export function run(argv: string[], cwd = process.cwd()): number {
             `refusing to overwrite ${writeBaselineName}: it is hardlinked to another file (choose another --write-baseline path)`,
           );
         }
+        if (conflict === "directory") {
+          throw new Error(
+            `refusing to overwrite ${writeBaselineName}: it is a directory (choose another --write-baseline path)`,
+          );
+        }
       }
       let baseline: Baseline | undefined;
       if (baselineName !== undefined) {
@@ -1234,6 +1247,10 @@ export function run(argv: string[], cwd = process.cwd()): number {
         console.error(
           `refusing to overwrite ${out}: it is hardlinked to another file (choose another -o path)`,
         );
+        return 1;
+      }
+      if (outConflict === "directory") {
+        console.error(`refusing to overwrite ${out}: it is a directory (choose another -o path)`);
         return 1;
       }
       const source = readTextFile(envPath, envName);

@@ -252,6 +252,16 @@ describe("codegen", () => {
     expect(exampleFromSchema(schema)).toContain("DATABASE_URL=postgres://user:pass@localhost:5432/app");
   });
 
+  it("keeps an optional field with an empty default optional", () => {
+    // check counts an empty value as missing, so an empty default never
+    // yields a value: the Env type must not promise one.
+    const types = typesFromSchema(
+      parseSchema({ fields: { EMPTY: { type: "string", required: false, default: "" } } }),
+    );
+    const envInterface = types.slice(0, types.indexOf("declare global"));
+    expect(envInterface).toContain("EMPTY?: string");
+  });
+
   it("uses provider-aware url placeholders", () => {
     const example = exampleFromSchema({
       fields: {

@@ -464,6 +464,17 @@ describe.skipIf(!gitAvailable)("doctor git hygiene", () => {
     const report = runDoctor(dir, { env: ".env.example" });
     expect(check(report, "git")).toBeUndefined();
   });
+
+  it("polices a custom env file name too, not only .env", () => {
+    const dir = gitRepo();
+    writeSchema(dir);
+    writeFileSync(join(dir, "prod.env"), "DATABASE_URL=postgres://localhost/db\n");
+    execFileSync("git", ["add", "--", "prod.env"], { cwd: dir });
+
+    const report = runDoctor(dir, { env: "prod.env" });
+    expect(check(report, "git")?.status).toBe("error");
+    expect(check(report, "git")?.message).toBe("prod.env is tracked by git");
+  });
 });
 
 describe.skipIf(!gitAvailable)("gitFileState", () => {
