@@ -5,6 +5,54 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.17.3] - 2026-12-19
+
+A correctness patch for the pattern sampler and JSON Schema import, plus
+hardening for the CLI, `scan --history` parsing, and baselines. No new
+commands or flags.
+
+Related: [#219](https://github.com/KodYazicam/envsentinel/pull/219), [#220](https://github.com/KodYazicam/envsentinel/pull/220).
+
+### Fixed
+
+- A command name that is an inherited `Object` member (`constructor`,
+  `toString`, `__proto__`) is reported as an unknown command instead of
+  throwing an internal TypeError.
+  ([#219](https://github.com/KodYazicam/envsentinel/pull/219), closes
+  [#218](https://github.com/KodYazicam/envsentinel/issues/218))
+- Baseline entries match across path separators, so a baseline written on
+  Windows still suppresses findings on Linux CI.
+  ([#219](https://github.com/KodYazicam/envsentinel/pull/219), closes
+  [#216](https://github.com/KodYazicam/envsentinel/issues/216))
+- `parseBatchOutput` skips the payload of a non-blob `cat-file --batch`
+  record instead of reading it as the next record's header.
+  ([#219](https://github.com/KodYazicam/envsentinel/pull/219), closes
+  [#217](https://github.com/KodYazicam/envsentinel/issues/217))
+- A negated character class that excludes a class escape (`[^\w]`, `[^\S]`)
+  now yields samples: candidates are filtered with the real class RegExp.
+  ([#220](https://github.com/KodYazicam/envsentinel/pull/220), closes
+  [#211](https://github.com/KodYazicam/envsentinel/issues/211))
+- Repeat sampling tries every child sample, shortest first, and keeps the
+  zero repetition, so `(aaaa|bbbb|cccc|dd){2}` and `(?:a{10})?` can be
+  sampled within the length budget.
+  ([#220](https://github.com/KodYazicam/envsentinel/pull/220), closes
+  [#212](https://github.com/KodYazicam/envsentinel/issues/212))
+- A `$ref` fragment that is neither `#` nor a JSON pointer (`#port`) is
+  rejected with a clear message instead of silently resolving to the
+  document root.
+  ([#220](https://github.com/KodYazicam/envsentinel/pull/220), closes
+  [#213](https://github.com/KodYazicam/envsentinel/issues/213))
+- Mixed-type enum members de-duplicate after stringification (`[1, "1"]`
+  imports as one `"1"`), and `minLength`/`maxLength`/`pattern` filter the
+  string members only: a number member like `1` stays settable.
+  ([#220](https://github.com/KodYazicam/envsentinel/pull/220), closes
+  [#214](https://github.com/KodYazicam/envsentinel/issues/214))
+- A pattern-derived sample is completed for the field type (`^rediss://`
+  gains a host, `^[a-z]+@corp\.` gains a domain), so `example` no longer
+  fails a field that `check` accepts.
+  ([#220](https://github.com/KodYazicam/envsentinel/pull/220), closes
+  [#215](https://github.com/KodYazicam/envsentinel/issues/215))
+
 ## [1.17.2] - 2026-12-19
 
 A hardening patch for `init`, `scan`, `expand`, the glob matcher, and the CLI.
