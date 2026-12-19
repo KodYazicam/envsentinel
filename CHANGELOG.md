@@ -5,6 +5,34 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.17.4] - 2026-12-19
+
+A patch for `doctor` git hygiene on custom env file names, the optionality of
+an empty-default field in the generated types, and the output-path guard. No
+new commands or flags.
+
+Related: [#224](https://github.com/KodYazicam/envsentinel/pull/224).
+
+### Fixed
+
+- `doctor --env prod.env` checks whether the env file is tracked or ignored by
+  git, like it already did for `.env`: only the committed templates
+  (`.env.example`, `.env.sample`, `.env.template`) are exempt.
+  ([#224](https://github.com/KodYazicam/envsentinel/pull/224), closes
+  [#223](https://github.com/KodYazicam/envsentinel/issues/223))
+- `types` keeps an optional field with an empty `default` optional
+  (`OPT?: string`): `check` treats an empty value as missing, so the empty
+  default never produced a value and the non-optional type promised one that
+  never exists.
+  ([#224](https://github.com/KodYazicam/envsentinel/pull/224), closes
+  [#221](https://github.com/KodYazicam/envsentinel/issues/221))
+- An output path that is a directory is reported as a directory instead of
+  "hardlinked to another file" for `example`, `types`, `scan
+  --write-baseline`, and `init`: a directory always has at least two links
+  (`.` and `..`), so the hardlink guard now applies to regular files only.
+  ([#224](https://github.com/KodYazicam/envsentinel/pull/224), closes
+  [#222](https://github.com/KodYazicam/envsentinel/issues/222))
+
 ## [1.17.3] - 2026-12-19
 
 A correctness patch for the pattern sampler and JSON Schema import, plus
