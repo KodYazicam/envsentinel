@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, realpathSync, writeFileSync, statSync } from "node:fs";
-import { basename, resolve, relative } from "node:path";
+import { existsSync, readFileSync, realpathSync, writeFileSync, statSync, lstatSync, readlinkSync } from "node:fs";
+import { basename, dirname, join, resolve, relative } from "node:path";
 import { formatEnvValue, duplicateKeys, ownValue, parseEnv, setOwn } from "./parse.js";
 import { validateEnv, exampleFromSchema, typesFromSchema, type Issue } from "./schema.js";
 import { scanTextWithFingerprints, diffExample, isScannableFile, type FingerprintedLeak } from "./scan.js";
@@ -213,6 +213,35 @@ function sameFile(a: string, b: string): boolean {
 }
 
 /**
+ * The path a write would really land on. `realpathSync` covers an existing
+ * target and every symlink hop on the way, but throws for a dangling link, so
+ * the link chain is followed by hand and the nearest existing ancestor is
+ * canonicalised instead.
+ */
+function realTarget(path: string, depth = 0): string {
+  if (depth > 32) return path;
+  try {
+    if (lstatSync(path).isSymbolicLink()) {
+      return realTarget(resolve(dirname(path), readlinkSync(path)), depth + 1);
+    }
+  } catch {
+    // Missing or unreadable: resolve the part of the path that exists.
+  }
+  const missing: string[] = [];
+  let current = path;
+  for (;;) {
+    try {
+      return join(realpathSync(current), ...missing.reverse());
+    } catch {
+      const parent = dirname(current);
+      if (parent === current) return path;
+      missing.push(basename(current));
+      current = parent;
+    }
+  }
+}
+
+/**
  * Whether a path is an environment file rather than a generated artifact.
  * An output generator must never replace one of these: the content is real
  * configuration (often production secrets), not a file it owns.
@@ -229,15 +258,21 @@ function isEnvOutput(path: string): boolean {
   );
 }
 
-/** Directly, or through a symlink that resolves to an env file. */
-function refusesEnvOutput(cwd: string, out: string): boolean {
+/**
+ * Why writing `out` would clobber a file the generator does not own, or
+ * undefined when it is safe: an env file, directly or through a symlink
+ * (including a dangling one), or a hardlinked file, whose content is shared
+ * with another name that no path resolution can see.
+ */
+function outputConflict(cwd: string, out: string): "env" | "hardlink" | undefined {
   const path = resolve(cwd, out);
-  if (isEnvOutput(path)) return true;
+  if (isEnvOutput(path) || isEnvOutput(realTarget(path))) return "env";
   try {
-    return isEnvOutput(realpathSync(path));
+    if (statSync(path).nlink > 1) return "hardlink";
   } catch {
-    return false;
+    // Missing file: nothing is shared yet.
   }
+  return undefined;
 }
 
 /**
@@ -276,8 +311,14 @@ function emitGenerated(
     console.log(content.replace(/\n$/, ""));
     return 0;
   }
-  if (refusesEnvOutput(cwd, out)) {
+  const conflict = outputConflict(cwd, out);
+  if (conflict === "env") {
     throw new Error(`refusing to overwrite the env file ${out} (choose another output path)`);
+  }
+  if (conflict === "hardlink") {
+    throw new Error(
+      `refusing to overwrite ${out}: it is hardlinked to another file (choose another output path)`,
+    );
   }
   writeOutput(cwd, out, content);
   console.log(`wrote ${out}`);
@@ -901,14 +942,18 @@ export function run(argv: string[], cwd = process.cwd()): number {
       if (writeBaselineName !== undefined && (json || sarif || github)) {
         throw new Error("--write-baseline cannot be combined with --json, --sarif, or --github");
       }
-      if (
-        writeBaselineName !== undefined &&
-        writeBaselineName !== "-" &&
-        refusesEnvOutput(cwd, writeBaselineName)
-      ) {
-        throw new Error(
-          `refusing to overwrite the env file ${writeBaselineName} (choose another --write-baseline path)`,
-        );
+      if (writeBaselineName !== undefined && writeBaselineName !== "-") {
+        const conflict = outputConflict(cwd, writeBaselineName);
+        if (conflict === "env") {
+          throw new Error(
+            `refusing to overwrite the env file ${writeBaselineName} (choose another --write-baseline path)`,
+          );
+        }
+        if (conflict === "hardlink") {
+          throw new Error(
+            `refusing to overwrite ${writeBaselineName}: it is hardlinked to another file (choose another --write-baseline path)`,
+          );
+        }
       }
       let baseline: Baseline | undefined;
       if (baselineName !== undefined) {
@@ -1159,8 +1204,15 @@ export function run(argv: string[], cwd = process.cwd()): number {
         );
         return 1;
       }
-      if (out !== "-" && refusesEnvOutput(cwd, out)) {
+      const outConflict = out !== "-" ? outputConflict(cwd, out) : undefined;
+      if (outConflict === "env") {
         console.error(`refusing to overwrite the env file ${out} (choose another -o path)`);
+        return 1;
+      }
+      if (outConflict === "hardlink") {
+        console.error(
+          `refusing to overwrite ${out}: it is hardlinked to another file (choose another -o path)`,
+        );
         return 1;
       }
       const source = readTextFile(envPath, envName);
