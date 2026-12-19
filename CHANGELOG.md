@@ -5,6 +5,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.16.2] - 2026-12-19
+
+A hardening patch for wildcard matching. No behavior change for ordinary patterns.
+
+Related: [#182 - fix(glob): match wildcards without a backtracking regex](https://github.com/KodYazicam/envsentinel/pull/182).
+
+### Fixed
+
+- Wildcard matching (`*` in `.envsentinelignore` patterns and
+  `envsentinel.workspace.json` package patterns) no longer compiles the
+  pattern to a regular expression: a pattern with many stars and a name that
+  almost matched took exponential time and could hang `scan`, `doctor --scan`,
+  or an MCP `scan_secrets` call. The two-pointer matcher keeps the same
+  semantics (`*` matches inside one path segment, never across `/`).
+  ([#182](https://github.com/KodYazicam/envsentinel/pull/182), closes
+  [#181](https://github.com/KodYazicam/envsentinel/issues/181))
+
 ## [1.16.1] - 2026-12-19
 
 A robustness patch for `--expand`. No behavior change for real env files.
