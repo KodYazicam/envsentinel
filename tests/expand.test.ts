@@ -128,6 +128,28 @@ describe("expandEnv", () => {
     ]);
   });
 
+  it("counts a default word as an expansion level", () => {
+    // One level of nesting is available: the reference itself.
+    expect(expandEnv({ A: "${MISSING:-x}" }, { maxDepth: 1 }).env.A).toBe("x");
+    // At the limit the default word is cut like a too-deep reference.
+    const cut = expandEnv({ A: "${MISSING:-x}" }, { maxDepth: 0 });
+    expect(cut.env.A).toBe("");
+    expect(cut.issues).toEqual([
+      { key: "A", message: "expansion nested deeper than 0 levels", severity: "warning" },
+    ]);
+  });
+
+  it("stops a deeply nested default at the depth limit instead of the call stack", () => {
+    // A pathological `${A:-${A:-...x...}}` used to overflow the stack.
+    const depth = 20_000;
+    const value = "${A:-".repeat(depth) + "x" + "}".repeat(depth);
+    const { env, issues } = expandEnv({ K: value });
+    expect(env.K).toBe("");
+    expect(issues).toEqual([
+      { key: "K", message: "expansion nested deeper than 10 levels", severity: "warning" },
+    ]);
+  });
+
   it("ignores an invalid maxDepth instead of looping or cutting everything", () => {
     expect(expandEnv({ A: "${B}", B: "x" }, { maxDepth: -1 }).env.A).toBe("x");
     expect(expandEnv({ A: "${B}", B: "x" }, { maxDepth: 1.5 }).env.A).toBe("x");
