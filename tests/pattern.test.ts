@@ -91,6 +91,29 @@ describe("patternSamples", () => {
     }
   });
 
+  it("pads a short sample when the pattern is unanchored", () => {
+    // The generator matches the whole structure, but the real regex accepts
+    // longer text: an unanchored tail (`^https?://`) or head (`abc$`).
+    const prefix = patternSamples("^https?://", { minLength: 9 });
+    expect(prefix.length).toBeGreaterThan(0);
+    for (const value of prefix) {
+      expect(value.length).toBeGreaterThanOrEqual(9);
+      expect(matches("^https?://", value)).toBe(true);
+    }
+    const suffix = patternSamples("abc$", { minLength: 5 });
+    expect(suffix.length).toBeGreaterThan(0);
+    for (const value of suffix) {
+      expect(value.length).toBeGreaterThanOrEqual(5);
+      expect(matches("abc$", value)).toBe(true);
+    }
+    // A pattern anchored on both ends cannot be padded: still nothing.
+    expect(patternSamples("^a$", { minLength: 2 })).toEqual([]);
+    // The empty pattern matches anything, so padding is a sample too.
+    expect(patternSamples("", { minLength: 3 })).toContain("xxx");
+    // Padding never exceeds the caller's cap.
+    expect(patternSamples("abc", { minLength: 10, maxLength: 8 })).toEqual([]);
+  });
+
   it("retries at the hard ceiling when the default budget is too short", () => {
     expect(patternSamples("^[a-z]{300}$")).toContain("a".repeat(300));
     // An explicit cap is still respected: no silent retry past the caller's budget.
