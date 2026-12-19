@@ -284,6 +284,14 @@ describe("scan ignore directives", () => {
     expect(scanText("README.md", source).map((leak) => leak.line)).toEqual([2]);
   });
 
+  it("does not read a markdown bullet as a comment leader", () => {
+    // `* envsentinel-ignore-file ...` in a list is documentation, not a marker.
+    const source = `* envsentinel-ignore-file skips a file\nA=${secret}\n`;
+    expect(scanText("README.md", source).map((leak) => leak.line)).toEqual([2]);
+    // A real block comment still suppresses the file.
+    expect(scanText("fixture.env", `/* envsentinel-ignore-file */\nA=${secret}\n`)).toEqual([]);
+  });
+
   it("works with any comment syntax", () => {
     expect(scanText("config.ts", `const token = "${secret}"; // envsentinel-ignore\n`)).toEqual([]);
     expect(scanText("config.yml", `token: ${secret}\n# envsentinel-ignore-next-line\ntoken2: ${secret}\n`)).toHaveLength(1);

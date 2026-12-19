@@ -381,7 +381,7 @@ export function shouldScanFile(file: string): boolean {
 type IgnoreDirective = "line" | "next-line" | "file";
 
 /** Leading comment punctuation, so a marker line works in any comment syntax. */
-const COMMENT_LEADER = /^\s*(?:#+|\/\/+|\/\*+|<!--|--+|;+|%+|\*+)\s*/;
+const COMMENT_LEADER = /^\s*(?:#+|\/\/+|\/\*+|<!--|--+|;+|%+)\s*/;
 
 /**
  * Whether a line *starts* with a marker (after comment punctuation) and the
