@@ -334,8 +334,20 @@ function checkProject(cwd: string, options: CheckOptions): { report: CheckReport
       const block = defaults
         .map(([key, value]) => `${key}=${formatEnvValue(value)}`)
         .join("\n");
+      const next = `${existing}${block}\n`;
+      // Verify the append before writing: an unterminated quoted value at the
+      // end of the file would swallow the defaults into that value, silently
+      // changing it and reporting a key that was never really assigned.
+      const reparsed = parseEnv(next);
+      for (const [key, value] of defaults) {
+        if (reparsed[key] !== value) {
+          throw new Error(
+            `${options.env}: cannot append defaults: the file ends inside an unterminated quoted value`,
+          );
+        }
+      }
       try {
-        writeFileSync(path, `${existing}${block}\n`);
+        writeFileSync(path, next);
       } catch (error) {
         throw new Error(`${options.env}: cannot write env file (${(error as Error).message})`);
       }

@@ -118,6 +118,22 @@ describe("check --fix", () => {
     expect(result.code).toBe(1);
     expect(result.err.join("\n")).toContain(".env: cannot read env file");
   });
+
+  it("does not append defaults inside an unterminated quoted value", () => {
+    const dir = project({
+      fields: {
+        CONFIG: { type: "string", maxLength: 6 },
+        A: { type: "string", default: "1" },
+      },
+    });
+    writeFileSync(join(dir, ".env"), 'CONFIG="abc\n');
+
+    const result = capture(() => run(["check", "--fix"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("unterminated quoted value");
+    // The default must not become part of CONFIG's open value.
+    expect(readFileSync(join(dir, ".env"), "utf8")).toBe('CONFIG="abc\n');
+  });
 });
 
 describe("cli argument parsing", () => {
