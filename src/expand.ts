@@ -144,6 +144,12 @@ function resolveKey(state: State, key: string, depth: number): string {
 
 /** Expand the references in one value; `current` is the key that owns it. */
 function interpolate(state: State, text: string, current: string, depth: number): string {
+  if (depth > state.maxDepth) {
+    // A default word is another expansion level, so `${A:-${B:-...}}` must hit
+    // the same limit as a chain of references instead of the call stack.
+    warn(state, current, `expansion nested deeper than ${state.maxDepth} levels`);
+    return "";
+  }
   let out = "";
   for (let i = 0; i < text.length; ) {
     const char = text[i];
@@ -176,7 +182,7 @@ function interpolate(state: State, text: string, current: string, depth: number)
       if (reference.op !== undefined) {
         const missing = value === undefined || value === UNRESOLVED;
         const unset = reference.op === ":-" ? missing || value === "" : missing;
-        if (unset) value = interpolate(state, reference.word ?? "", current, depth);
+        if (unset) value = interpolate(state, reference.word ?? "", current, depth + 1);
       }
       if (value === UNRESOLVED) value = "";
       else if (value === undefined) {
