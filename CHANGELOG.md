@@ -5,6 +5,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.17.8] - 2026-12-19
+
+A correctness patch for pattern sampling: every alternative gets a share of
+the sample budget. No new commands or flags.
+
+Related: [#246](https://github.com/KodYazicam/envsentinel/pull/246).
+
+### Fixed
+
+- `patternSamples` no longer lets the first alternative of a pattern consume
+  the whole sample budget: each option gets a share of what is left, so a
+  later branch is still tried when the first one only produces samples the
+  real RegExp rejects. `example` now generates a placeholder for
+  `^(.*a+a$[ab]|zzz)$` instead of reporting "cannot generate an example
+  value". ([#246](https://github.com/KodYazicam/envsentinel/pull/246), closes
+  [#245](https://github.com/KodYazicam/envsentinel/issues/245))
+
 ## [1.17.7] - 2026-12-19
 
 A correctness patch for example generation: the pattern sampler pads a short
