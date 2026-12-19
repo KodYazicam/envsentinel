@@ -5,6 +5,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.17.1] - 2026-12-19
+
+A correctness patch for `example`. No change for ordinary patterns.
+
+Related: [#192 - fix(pattern): bound repeats by the length budget, not a fixed 64](https://github.com/KodYazicam/envsentinel/pull/192).
+
+### Fixed
+
+- A pattern whose repeat minimum is over 64 (`^[a-f0-9]{70,}$`) is now
+  sampled up to the field's length budget instead of being capped at 64 and
+  dropped, so `example` no longer asks for a `default` when a valid value
+  exists.
+  ([#192](https://github.com/KodYazicam/envsentinel/pull/192), closes
+  [#191](https://github.com/KodYazicam/envsentinel/issues/191))
+
 ## [1.17.0] - 2026-12-19
 
 A detection minor. JWT bearer tokens are now a scanned secret shape.
