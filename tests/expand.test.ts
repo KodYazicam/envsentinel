@@ -82,6 +82,13 @@ describe("expandEnv", () => {
     expect(expandEnv({ A: "${A:-\\${B}}" }).env.A).toBe("${B}");
   });
 
+  it("pairs backslashes before deciding what a dollar escapes", () => {
+    // `\\` is one literal backslash, so the following ${B} is still a reference.
+    expect(expandEnv({ K: "${M:-\\\\${B}}", B: "bee" }).env.K).toBe("\\bee");
+    // A single backslash still keeps the dollar literal.
+    expect(expandEnv({ K: "${M:-\\${B}}", B: "bee" }).env.K).toBe("${B}");
+  });
+
   it("warns on an undefined reference and expands it to empty", () => {
     const { env, issues } = expandEnv({ A: "before-${MISSING}-after" });
     expect(env.A).toBe("before--after");
@@ -127,6 +134,18 @@ describe("expandEnv", () => {
     expect(issues).toEqual([
       { key: "B", message: "circular reference (A)", severity: "warning" },
     ]);
+  });
+
+  it("expands a cycle the same way whatever the key order", () => {
+    const forward = expandEnv({ A: "x$B", B: "${A}" });
+    const reverse = expandEnv({ B: "${A}", A: "x$B" });
+    expect(forward.env).toEqual(reverse.env);
+    expect(forward.issues).toEqual(reverse.issues);
+
+    const defaults = expandEnv({ A: "${B:-x}", B: "${A:-y}" });
+    const reversedDefaults = expandEnv({ B: "${A:-y}", A: "${B:-x}" });
+    expect(defaults.env).toEqual(reversedDefaults.env);
+    expect(defaults.issues).toEqual(reversedDefaults.issues);
   });
 
   it("stops at the depth limit with a warning", () => {

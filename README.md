@@ -191,9 +191,10 @@ Field flags:
 - `description` — comment above the example line. `*/` in descriptions cannot break generated TS comments.
 - `pattern` — a regular expression the raw value must match, checked before type coercion (so it works for every field type). An invalid regex, or a `default` that does not match, is a schema error.
 - `min` / `max` — inclusive numeric bounds for `number` fields (rejected on any other type). A value outside them is an error, and a `default` must be inside them.
+- `integer` — set `true` to reject a fractional value on a `number` field (rejected on any other type). JSON Schema's `integer` type imports with this marker.
 - `minLength` / `maxLength` — bounds on the raw value string, like `pattern`, for textual fields (`string`, `url`, `email`, `enum`, `json`; rejected on `number` and `boolean`). Both are non-negative integers with `minLength` <= `maxLength`. A `maxLength` of `0` needs `required: false`, because an empty value counts as missing.
 
-Field metadata is validated when the schema loads: `required` and `secret` must be booleans, `default` and `description` must be strings, `values` is only allowed on `enum` fields, enum values must be unique strings, `min`/`max` are finite numbers only on number fields, and `minLength`/`maxLength` are non-negative integers with `min` <= `max` and `minLength` <= `maxLength`. Generated `.env.example` lines are escaped, so a newline in a name, description, default, or enum value cannot add an assignment.
+Field metadata is validated when the schema loads: `required` and `secret` must be booleans, `default` and `description` must be strings, `values` is only allowed on `enum` fields, enum values must be unique strings, `min`/`max` are finite numbers only on number fields, `integer` is a boolean only on number fields, and `minLength`/`maxLength` are non-negative integers with `min` <= `max` and `minLength` <= `maxLength`. Generated `.env.example` lines are escaped, so a newline in a name, description, default, or enum value cannot add an assignment.
 
 `example` verifies every placeholder against the same rules `check` uses. It satisfies `pattern`, the length bounds, enum values, and the numeric bounds whenever a matching value can be derived from the pattern; when a required field's constraints cannot be satisfied at all, it fails with the field name and asks for a matching `default` instead of writing an invalid example.
 
@@ -218,7 +219,8 @@ A standard [JSON Schema](https://json-schema.org) (Draft 2020-12) is accepted an
 
 | JSON Schema | envsentinel |
 | --- | --- |
-| `type: string \| number \| integer \| boolean` | the matching type |
+| `type: string \| number \| boolean` | the matching type |
+| `type: integer` | `number` with `integer: true` (a fractional value is rejected) |
 | `format: email` / `uri` / `url` | `email` / `url` |
 | `enum` / `const` | `enum` |
 | `type: object` / `array` | `json` |
@@ -231,7 +233,7 @@ A standard [JSON Schema](https://json-schema.org) (Draft 2020-12) is accepted an
 | `writeOnly: true` or `x-envsentinel.secret: true` | `secret` |
 | `$ref: "#/$defs/..."` (local pointer) | resolved before conversion; sibling keywords merge over the target |
 
-`type` arrays are accepted when at most one non-`null` type remains (`["string", "null"]`). Boolean property schemas are accepted too: `true` becomes an optional string field, while `false` (a property that can never have a value) is rejected. Local `$ref` pointers (`#/$defs/...`, `#/definitions/...`, including chained refs and escaped tokens) are resolved against the same document, with sibling keywords merged over the target; external references and cycles are clear errors. Structural keywords that would change which fields exist (`allOf`, `anyOf`, `oneOf`, `not`, `if`/`then`/`else`, `patternProperties`, ...) are rejected with a clear error. Other assertions (`exclusiveMinimum`, `multipleOf`, `minItems`, ...) are not enforced by envsentinel; use envsentinel's own schema language (which supports `pattern`, `min`/`max`, and `minLength`/`maxLength`) if you need that validation.
+`type` arrays are accepted when at most one non-`null` type remains (`["string", "null"]`). Boolean property schemas are accepted too: `true` becomes an optional string field, while `false` (a property that can never have a value) is rejected. Local `$ref` pointers (`#/$defs/...`, `#/definitions/...`, including chained refs and escaped tokens) are resolved against the same document, with sibling keywords merged over the target; external references and cycles are clear errors. Structural keywords that would change which fields exist (`allOf`, `anyOf`, `oneOf`, `not`, `if`/`then`/`else`, `patternProperties`, ...) are rejected with a clear error. Other assertions (`exclusiveMinimum`, `multipleOf`, `minItems`, ...) are not enforced by envsentinel; use envsentinel's own schema language (which supports `pattern`, `min`/`max`, `integer`, and `minLength`/`maxLength`) if you need that validation.
 
 ## CLI
 

@@ -397,11 +397,29 @@ function addUnique(target: string[], value: string, options: GenerateOptions): v
 }
 
 function generateSequence(nodes: RegexNode[], options: GenerateOptions): string[] {
+  // The shortest text the nodes after i can produce. A node is generated
+  // against what is left once that suffix has its minimum, so the repeats in a
+  // sequence share one length budget: `[a-z]+-[0-9]+` at length 200 cannot give
+  // both repeats 200 characters and then discard the 401-character result.
+  const suffixMin: number[] = new Array(nodes.length + 1).fill(0);
+  for (let i = nodes.length - 1; i >= 0; i -= 1) {
+    suffixMin[i] = suffixMin[i + 1] + minLength(nodes[i]);
+  }
   let results = [""];
-  for (const node of nodes) {
-    const parts = generate(node, options);
+  for (let i = 0; i < nodes.length; i += 1) {
     const next: string[] = [];
+    // Prefixes that leave the same budget share one generation.
+    const cache = new Map<string, string[]>();
     for (const prefix of results) {
+      const remainingMin = Math.max(0, options.minLength - prefix.length - suffixMin[i + 1]);
+      const remainingMax = options.maxLength - prefix.length - suffixMin[i + 1];
+      if (remainingMax < 0) continue;
+      const id = `${remainingMin}:${remainingMax}`;
+      let parts = cache.get(id);
+      if (parts === undefined) {
+        parts = generate(nodes[i], { ...options, minLength: remainingMin, maxLength: remainingMax });
+        cache.set(id, parts);
+      }
       for (const part of parts) {
         addUnique(next, prefix + part, options);
         if (next.length >= options.limit) break;

@@ -81,6 +81,16 @@ describe("patternSamples", () => {
     expect(patternSamples("^a{300}$", { maxLength: 10 })).toEqual([]);
   });
 
+  it("shares the length budget across a sequence", () => {
+    const pattern = "^[a-z]+-[0-9]+$";
+    const samples = patternSamples(pattern, { minLength: 200, maxLength: 200 });
+    expect(samples.some((value) => value.length === 200)).toBe(true);
+    for (const value of samples) {
+      expect(value).toHaveLength(200);
+      expect(matches(pattern, value)).toBe(true);
+    }
+  });
+
   it("retries at the hard ceiling when the default budget is too short", () => {
     expect(patternSamples("^[a-z]{300}$")).toContain("a".repeat(300));
     // An explicit cap is still respected: no silent retry past the caller's budget.

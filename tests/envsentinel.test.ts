@@ -675,6 +675,15 @@ describe("constraint fields", () => {
     expect(validateEnv({ PORT: "70000" }, parsed).issues[0].message).toBe("greater than 65535");
   });
 
+  it("enforces integer on number fields", () => {
+    const parsed = parseSchema({ fields: { N: { type: "number", integer: true, min: 1, max: 10 } } });
+    expect(validateEnv({ N: "3" }, parsed).ok).toBe(true);
+    expect(validateEnv({ N: "3.5" }, parsed).issues[0].message).toBe("not an integer");
+    expect(() =>
+      parseSchema({ fields: { N: { type: "number", integer: true, default: "1.5" } } }),
+    ).toThrow(/invalid default \(not an integer\)/);
+  });
+
   it("enforces length bounds on the raw value", () => {
     const parsed = parseSchema({ fields: { NAME: { type: "string", minLength: 3, maxLength: 5 } } });
     expect(validateEnv({ NAME: "abc" }, parsed).ok).toBe(true);
@@ -695,6 +704,8 @@ describe("constraint fields", () => {
     expect(() => parseSchema({ fields: { X: { type: "number", min: "1" } } })).toThrow(/"min" must be a finite number/);
     expect(() => parseSchema({ fields: { X: { type: "number", max: Number.POSITIVE_INFINITY } } })).toThrow(/"max" must be a finite number/);
     expect(() => parseSchema({ fields: { X: { type: "string", min: 1 } } })).toThrow(/"min" is only allowed for number fields/);
+    expect(() => parseSchema({ fields: { X: { type: "string", integer: true } } })).toThrow(/"integer" is only allowed for number fields/);
+    expect(() => parseSchema({ fields: { X: { type: "number", integer: "yes" } } })).toThrow(/"integer" must be a boolean/);
     expect(() => parseSchema({ fields: { X: { type: "number", minLength: 1 } } })).toThrow(/"minLength" is only allowed for textual fields/);
     expect(() => parseSchema({ fields: { X: { type: "boolean", maxLength: 1 } } })).toThrow(/"maxLength" is only allowed for textual fields/);
     expect(() => parseSchema({ fields: { X: { type: "number", min: 5, max: 1 } } })).toThrow(/"min" must not be greater than "max"/);

@@ -56,6 +56,29 @@ describe("standard JSON Schema import", () => {
     expect(validateEnv({}, schema).ok).toBe(false);
   });
 
+  it("keeps JSON Schema integer a whole number", () => {
+    const schema = parseSchema({ type: "object", properties: { N: { type: "integer" } } });
+    expect(schema.fields.N).toMatchObject({ type: "number", integer: true });
+    expect(validateEnv({ N: "3" }, schema).ok).toBe(true);
+    expect(validateEnv({ N: "3.5" }, schema)).toMatchObject({
+      ok: false,
+      issues: [{ key: "N", message: "not an integer", severity: "error" }],
+    });
+    expect(exampleFromSchema(schema)).toContain("N=0");
+  });
+
+  it("generates an integer example inside fractional bounds", () => {
+    const schema = parseSchema({
+      type: "object",
+      properties: { N: { type: "integer", minimum: 3.2, maximum: 9.8 } },
+    });
+    const example = exampleFromSchema(schema);
+    expect(example).toMatch(/^N=(\d+)$/m);
+    const value = Number(/^N=(\d+)$/m.exec(example)![1]);
+    expect(value).toBeGreaterThanOrEqual(3.2);
+    expect(value).toBeLessThanOrEqual(9.8);
+  });
+
   it("keeps the generated example and types working", () => {
     const schema = parseSchema(full);
     const example = exampleFromSchema(schema);
