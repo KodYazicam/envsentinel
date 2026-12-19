@@ -19,12 +19,15 @@ export interface StagedFile {
 /** A big staged file must not fail the scan on execFileSync's small default. */
 const MAX_GIT_OUTPUT = 64 * 1024 * 1024;
 
-function git(root: string, args: string[]): string {
-  return execFileSync("git", ["-C", root, ...args], {
-    encoding: "utf8",
-    maxBuffer: MAX_GIT_OUTPUT,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+/** A single staged blob larger than this is skipped, as in --history. */
+const MAX_STAGED_BLOB = 5 * 1024 * 1024;
+
+function git(root: string, args: string[], input?: string): string {
+  const base = { encoding: "utf8" as const, maxBuffer: MAX_GIT_OUTPUT };
+  return input === undefined
+    ? execFileSync("git", ["-C", root, ...args], { ...base, stdio: ["ignore", "pipe", "pipe"] })
+    : // With input, stdin must stay a pipe: an explicit stdio[0] wins over input.
+      execFileSync("git", ["-C", root, ...args], { ...base, input });
 }
 
 function hasGit(): boolean {
@@ -100,9 +103,26 @@ export function stagedScanFiles(cwd: string): StagedFile[] {
     blobs.set(record.slice(tab + 1), hash);
   }
   const files: StagedFile[] = [];
-  for (const path of paths) {
+  // Only read what the scanner would use: a huge staged binary (a video, a
+  // database dump) must not abort the pre-commit hook with ENOBUFS, and a
+  // blob too large to hold a credential is skipped like --history does.
+  const scannable = paths.filter((path) => {
     const hash = blobs.get(path);
-    if (hash === undefined) continue;
+    return hash !== undefined && isScannableFile(basename(path));
+  });
+  const sizes = new Map<string, number>();
+  if (scannable.length > 0) {
+    const hashes = [...new Set(scannable.map((path) => blobs.get(path) as string))];
+    const checked = git(root, ["cat-file", "--batch-check"], `${hashes.join("\n")}\n`);
+    for (const line of checked.split("\n")) {
+      const [sha, type, size] = line.split(" ");
+      if (type === "blob" && sha !== undefined && size !== undefined) sizes.set(sha, Number(size));
+    }
+  }
+  for (const path of scannable) {
+    const hash = blobs.get(path) as string;
+    const size = sizes.get(hash);
+    if (size === undefined || size > MAX_STAGED_BLOB) continue;
     files.push({
       path: join(base, relative(from, join(root, path))),
       source: git(root, ["cat-file", "blob", hash]),

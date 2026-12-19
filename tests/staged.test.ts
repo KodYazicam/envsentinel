@@ -127,6 +127,22 @@ describe.skipIf(!gitAvailable)("scan --staged", () => {
     expect(JSON.parse(result.out.join("\n")).filesScanned).toBe(0);
   });
 
+  it("skips a large staged blob instead of aborting on the git buffer", () => {
+    const dir = gitRepo();
+    // A binary the scanner would never read, and a scannable name over the
+    // size cap: neither may overflow the 64 MiB execFileSync buffer.
+    writeFileSync(join(dir, "video.mp4"), Buffer.alloc(6 * 1024 * 1024));
+    writeFileSync(join(dir, "huge.json"), `{"a":"${"x".repeat(6 * 1024 * 1024)}"}\n`);
+    writeFileSync(join(dir, "leak.env"), `TOKEN=${FAKE_OPENAI_KEY}\n`);
+    stage(dir, "video.mp4", "huge.json", "leak.env");
+
+    const result = capture(() => run(["scan", "--staged", "--json"], dir));
+    expect(result.code).toBe(1);
+    const report = JSON.parse(result.out.join("\n"));
+    expect(report.filesScanned).toBe(1);
+    expect(report.leaks.map((leak: { file: string }) => leak.file)).toEqual(["leak.env"]);
+  });
+
   it("refuses a positional target", () => {
     const dir = gitRepo();
     const result = capture(() => run(["scan", "--staged", "."], dir));
