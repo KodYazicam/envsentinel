@@ -5,6 +5,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.1] - 2026-12-20
+
+A consistency patch for JSON Schema import: an invalid `pattern` is an error
+on every property, including an enum. No new commands or flags.
+
+Related: [#256](https://github.com/KodYazicam/envsentinel/pull/256).
+
+### Fixed
+
+- Importing a JSON Schema property whose `pattern` is not a valid regular
+  expression now fails with `invalid "pattern"` instead of silently dropping
+  the assertion when the property is an enum: the enum branch consumed the
+  pattern into its values and cleared it, so the broken expression never
+  reached validation.
+  ([#256](https://github.com/KodYazicam/envsentinel/pull/256), closes
+  [#255](https://github.com/KodYazicam/envsentinel/issues/255))
+
 ## [1.18.0] - 2026-12-20
 
 A detection minor for the opt-in entropy heuristic: a password embedded in a
