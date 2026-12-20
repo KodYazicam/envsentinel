@@ -5,6 +5,27 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.0] - 2026-12-20
+
+A detection minor for the opt-in entropy heuristic: a password embedded in a
+URL value is reported. No new commands or flags.
+
+Related: [#254 - feat(scan): detect credentials embedded in URL values](https://github.com/KodYazicam/envsentinel/pull/254).
+
+### Added
+
+- `scan --entropy` reports a URL value that carries its own password
+  (`postgres://user:password@host/db`, `redis://:password@host`) as
+  `url-credentials`, whatever the key is called: the value itself is the
+  credential, and the URL structure keeps the whole-value entropy below the
+  threshold the key heuristic needs (`DSN=...` was missed too). The password
+  is read with the URL parser (one containing `@` is read whole) and
+  percent-decoded; short passwords, placeholders and template references,
+  and user-name-only URLs (`https://git@github.com/...`) stay quiet, and a
+  line already matched by a provider pattern is not reported twice.
+  ([#254](https://github.com/KodYazicam/envsentinel/pull/254), closes
+  [#253](https://github.com/KodYazicam/envsentinel/issues/253))
+
 ## [1.17.11] - 2026-12-20
 
 A hardening patch for the secret scanner: PEM block fingerprints are bounded,
