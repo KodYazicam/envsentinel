@@ -45,7 +45,7 @@ export interface ScanSecretsInput {
   /** Files or directories to skip, relative to root. */
   exclude?: string[];
   limit?: number;
-  /** Also flag high-entropy values assigned to credential-looking keys. */
+  /** Also flag high-entropy values assigned to credential-looking keys, and passwords embedded in URLs. */
   entropy?: boolean;
 }
 

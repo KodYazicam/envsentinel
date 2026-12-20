@@ -46,7 +46,7 @@ inputs:
     required: false
     default: ""
   entropy:
-    description: Also flag high-entropy values assigned to credential-like keys (scan --entropy)
+    description: Also flag high-entropy values assigned to credential-like keys, and passwords embedded in URLs (scan --entropy)
     required: false
     default: "false"
   since:

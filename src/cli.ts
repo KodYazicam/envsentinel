@@ -81,7 +81,8 @@ scan:
   It cannot be combined with --staged, --since, or a target, and a shallow
   clone only has the commits it fetched.
   --entropy also flags long random-looking values assigned to credential-
-  like keys (a heuristic, off by default).
+  like keys and passwords embedded in URL values (a heuristic, off by
+  default).
   A target of - reads stdin instead of a file (reported as <stdin>); it
   cannot be combined with --staged or --exclude. ./- still scans a file
   named -.
