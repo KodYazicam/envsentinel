@@ -48,6 +48,16 @@ interface State {
   cut: Set<string>;
   /** Depth-limit cuts so far; a resolution that saw one is not cached. */
   cuts: number;
+  /** Keys resolved since the last drain, so their dependents can be scheduled. */
+  fresh: string[];
+  /**
+   * Frontier key (where a walk hit the depth limit) -> keys to retry once it
+   * resolves. Retrying every pending key on every pass made a long chain
+   * quadratic: each pass extended the resolved suffix by one budget only.
+   */
+  waiting: Map<string, Set<string>>;
+  /** The key the current top-level resolution started from. */
+  root: string;
 }
 
 function isNameStart(char: string | undefined): boolean {
@@ -117,6 +127,19 @@ const UNRESOLVED = Symbol("unresolved");
 type Lookup = string | undefined | typeof UNRESOLVED;
 
 /**
+ * Record a depth-limit cut at `key` (the last key a walk reached): the root
+ * being resolved can only finish once this key resolves, so it is retried
+ * then instead of on every pass.
+ */
+function cutAt(state: State, key: string): void {
+  state.cuts += 1;
+  state.cut.add(key);
+  const dependents = state.waiting.get(key) ?? new Set<string>();
+  dependents.add(state.root);
+  state.waiting.set(key, dependents);
+}
+
+/**
  * Resolve one name. A reference to the key being expanded reads the fallback
  * (and the default), never its own assignment: `PORT=${PORT:-3000}` is the
  * common idiom for "keep the inherited value, otherwise 3000", not a cycle.
@@ -131,8 +154,7 @@ function lookup(state: State, name: string, current: string, depth: number): Loo
     // The budget is checked on the edge, before the memo: a cached value must
     // not bypass it, and the warning names the key being expanded.
     if (depth + 1 > state.maxDepth) {
-      state.cuts += 1;
-      state.cut.add(current);
+      cutAt(state, current);
       return "";
     }
     return resolveKey(state, name, depth + 1);
@@ -145,8 +167,7 @@ function resolveKey(state: State, key: string, depth: number): string {
   const cached = state.resolved.get(key);
   if (cached !== undefined) return cached;
   if (depth > state.maxDepth) {
-    state.cuts += 1;
-    state.cut.add(key);
+    cutAt(state, key);
     return "";
   }
   state.stack.push(key);
@@ -156,7 +177,10 @@ function resolveKey(state: State, key: string, depth: number): string {
   // A value cut by the depth limit is not the key's real value: caching it
   // would make a later, shallower resolution return the cut one, so the result
   // would depend on the order of the outer loop. It is retried instead.
-  if (state.cuts === cuts) state.resolved.set(key, value);
+  if (state.cuts === cuts) {
+    state.resolved.set(key, value);
+    state.fresh.push(key);
+  }
   return value;
 }
 
@@ -165,8 +189,7 @@ function interpolate(state: State, text: string, current: string, depth: number)
   if (depth > state.maxDepth) {
     // A default word is another expansion level, so `${A:-${B:-...}}` must hit
     // the same limit as a chain of references instead of the call stack.
-    state.cuts += 1;
-    state.cut.add(current);
+    cutAt(state, current);
     return "";
   }
   let out = "";
@@ -265,22 +288,45 @@ export function expandEnv(
     seen: new Set(),
     cut: new Set(),
     cuts: 0,
+    fresh: [],
+    waiting: new Map(),
+    root: "",
   };
   // Resolve from a canonical order, not the file order: a cycle truncates a
   // value that is then memoized, so starting from the first line of the file
   // would make the result depend on how the same assignments are ordered.
   const keys = Object.keys(values).sort();
-  for (const key of keys) resolveKey(state, key, 0);
-  // A key cut by the depth limit was not cached. Resolving it again now that
-  // its dependencies may be resolved usually completes it, and keeps the
-  // result independent of key order. A genuinely too-deep value stays cut,
-  // and the loop stops when a pass changes nothing.
-  let pending = keys.filter((key) => !state.resolved.has(key));
-  while (pending.length > 0) {
-    for (const key of pending) resolveKey(state, key, 0);
-    const next = pending.filter((key) => !state.resolved.has(key));
-    if (next.length === pending.length) break;
-    pending = next;
+  for (const key of keys) {
+    state.root = key;
+    resolveKey(state, key, 0);
+  }
+  // A key cut by the depth limit was not cached. Retry it when the key where
+  // its walk stopped resolves, not on every pass: a chain longer than the
+  // budget used to cost one pass per budget-sized step (quadratic). A key that
+  // is genuinely too deep is never retried, exactly like a pass that made no
+  // progress.
+  const queue = keys.filter((key) => !state.resolved.has(key));
+  const queued = new Set(queue);
+  const schedule = (key: string): void => {
+    if (state.resolved.has(key) || queued.has(key)) return;
+    queued.add(key);
+    queue.push(key);
+  };
+  const settle = (): void => {
+    while (state.fresh.length > 0) {
+      const resolved = state.fresh.pop() as string;
+      for (const dependent of state.waiting.get(resolved) ?? []) schedule(dependent);
+      state.waiting.delete(resolved);
+    }
+  };
+  settle();
+  while (queue.length > 0) {
+    const key = queue.shift() as string;
+    queued.delete(key);
+    if (state.resolved.has(key)) continue;
+    state.root = key;
+    resolveKey(state, key, 0);
+    settle();
   }
   // A cut is only worth a warning when the retries never resolved the key.
   for (const key of state.cut) {

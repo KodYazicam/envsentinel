@@ -128,7 +128,9 @@ export function parseEnvDocument(source: string): EnvDocument {
   // separator spelling inside a multi-line value has always been normalised.
   const lines = text.split(/\r\n|\n|\r/);
   for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i].trim();
+    // Only the start is trimmed: the end of a line can be inside an open quote,
+    // and the spaces before the newline are part of that value.
+    const line = lines[i].trimStart();
     if (!line) {
       comments.length = 0;
       continue;
@@ -138,7 +140,7 @@ export function parseEnvDocument(source: string): EnvDocument {
       if (text) comments.push(text);
       continue;
     }
-    const cleaned = /^export\s/.test(line) ? line.slice(6).trim() : line;
+    const cleaned = /^export\s/.test(line) ? line.slice(6).trimStart() : line;
     const eq = cleaned.indexOf("=");
     if (eq < 0) {
       skipped.push({ line: i + 1, reason: 'not an assignment (no "=")' });
@@ -160,7 +162,12 @@ export function parseEnvDocument(source: string): EnvDocument {
     // the assignment starts.
     const startLine = i + 1;
     const rawValue = cleaned.slice(eq + 1);
-    let value = rawValue.trim();
+    // The start is always trimmed (the separator may be followed by spaces),
+    // but the end only for an unquoted value: trailing whitespace before a
+    // newline is inside a multi-line quoted value, and for a closed quote the
+    // text after it is irrelevant anyway.
+    const start = rawValue.trimStart();
+    let value = start[0] === '"' || start[0] === "'" ? start : start.trimEnd();
     if (value[0] === '"' || value[0] === "'") {
       const quote = value[0];
       // Consume continuation lines until the quote closes. The newline stays
