@@ -166,15 +166,30 @@ export function validateEnvironment(input: ValidateEnvInput = {}): ValidateEnvOu
     ...unreadable,
   ];
   const strictFailed = (input.strict ?? false) && warnings.length > 0;
+  // Same as the CLI: an issue that belongs to a key points at its assignment
+  // line (the last one when the key repeats), so a client can jump to it.
+  const lines = new Map<string, number>();
+  for (const entry of entries) {
+    if (entry.line !== undefined) lines.set(entry.key, entry.line);
+  }
+  const withLine = (issue: Issue): Issue => {
+    const line = lines.get(issue.key);
+    return line === undefined ? issue : { ...issue, line };
+  };
   const issues: Issue[] = strictFailed
     ? [
-        ...expandIssues,
-        ...result.issues,
-        ...duplicates,
+        ...expandIssues.map(withLine),
+        ...result.issues.map(withLine),
+        ...duplicates.map(withLine),
         ...unreadable,
         { key: "--strict", message: "warnings are not allowed", severity: "error" },
       ]
-    : [...expandIssues, ...result.issues, ...duplicates, ...unreadable];
+    : [
+        ...expandIssues.map(withLine),
+        ...result.issues.map(withLine),
+        ...duplicates.map(withLine),
+        ...unreadable,
+      ];
 
   return {
     ok: result.ok && !strictFailed,
