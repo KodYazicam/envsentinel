@@ -163,6 +163,32 @@ describe("expandEnv", () => {
     expect(env).toEqual({ A: "", B: "literal" });
   });
 
+  it("resolves a long chain in linear reads", () => {
+    // A chain longer than the depth budget used to be retried pass by pass:
+    // every pass re-resolved every pending key, O(n^2) property reads.
+    const n = 1000;
+    const values: Record<string, string> = {};
+    const name = (i: number) => `K${String(i).padStart(6, "0")}`;
+    for (let i = 0; i < n; i += 1) values[name(i)] = `\${${name(i + 1)}}`;
+    values[name(n)] = "end";
+    let reads = 0;
+    const counted = new Proxy(values, {
+      getOwnPropertyDescriptor(target, key) {
+        reads += 1;
+        return Reflect.getOwnPropertyDescriptor(target, key);
+      },
+      get(target, key, receiver) {
+        reads += 1;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    const { env, issues } = expandEnv(counted);
+    expect(env[name(0)]).toBe("end");
+    expect(issues).toEqual([]);
+    // Linear is ~70 reads per key; the quadratic loop was ~1600.
+    expect(reads).toBeLessThan(n * 200);
+  });
+
   it("resolves a chain the same way whatever the key order", () => {
     const forward: Record<string, string> = {};
     const reverse: Record<string, string> = {};

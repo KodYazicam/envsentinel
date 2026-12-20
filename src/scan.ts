@@ -93,7 +93,7 @@ const SECRET_VALUE = [
   { kind: "aws-access-key", regex: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g },
   { kind: "github-token", regex: /\bgh[pousr]_[A-Za-z0-9_]{20,}\b/g },
   { kind: "github-fine-grained", regex: /\bgithub_pat_[A-Za-z0-9_]{20,}\b/g },
-  { kind: "openai-key", regex: /\bsk-(?:proj|svcacct)-[A-Za-z0-9_-]{20,}\b/g },
+  { kind: "openai-key", regex: /\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}\b/g },
   { kind: "openai-key", regex: /\bsk-[A-Za-z0-9]{32,}\b/g },
   { kind: "openrouter-key", regex: /\bsk-or-v1-[a-f0-9]{64}\b/g },
   { kind: "anthropic-key", regex: /\bsk-ant-[A-Za-z0-9_-]{20,}\b/g },
@@ -106,7 +106,12 @@ const SECRET_VALUE = [
   { kind: "age-secret-key", regex: /\bAGE-SECRET-KEY-1[0-9A-Z]{58}\b/g },
   // header.payload.signature, base64url: a Bearer token, a Supabase key, a
   // session token. The header is a JSON object, so it always starts "eyJ".
-  { kind: "jwt", regex: /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g },
+  // The lookbehind is what keeps this linear on a crafted line: `-` is both a
+  // word boundary and a member of the class, so `\beyJ` restarted at every
+  // repetition of "eyJ-" and each attempt consumed the rest of the line before
+  // backtracking. A token character before "eyJ" means it is not the start of
+  // a token, so only the first attempt can run.
+  { kind: "jwt", regex: /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g },
   { kind: "slack-token", regex: /\bxox[abceprsd]-[A-Za-z0-9-]{10,}\b/g },
   { kind: "slack-webhook", regex: /\bhttps:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9/_-]{10,}\b/g },
   { kind: "discord-webhook", regex: /\bhttps:\/\/(?:discord|discordapp)\.com\/api\/webhooks\/\d+\/[A-Za-z0-9_-]{20,}\b/g },
@@ -499,12 +504,34 @@ export function looksHighEntropy(value: string): boolean {
  */
 function attributableKey(key: string): string | undefined {
   if (key === "") return undefined;
+  const segments = key.split(/[^A-Za-z0-9]+/).filter((segment) => segment !== "");
   for (const { regex } of SECRET_VALUE) {
-    regex.lastIndex = 0;
-    if (regex.test(key)) return undefined;
+    // The segments too: `MY_AKIA...` has a `\b` before the token only when it
+    // is read on its own, not glued to the prefix.
+    for (const candidate of [key, ...segments]) {
+      regex.lastIndex = 0;
+      if (regex.test(candidate)) return undefined;
+    }
   }
-  if (key.split(/[^A-Za-z0-9]+/).some((segment) => looksHighEntropy(segment))) return undefined;
+  // The entropy floor is per token, so an 8-character slice of a 35-character
+  // random token is never flagged on its own; a mixed-case slice with a digit
+  // is what a base64 token looks like, while a variable-name word is one case
+  // and rarely carries a digit. Joining the segments and reusing the entropy
+  // test was tried and flags ordinary long names (DATABASE_CONNECTION_URL).
+  if (segments.some((segment) => looksHighEntropy(segment) || tokenLikeSegment(segment))) {
+    return undefined;
+  }
   return key;
+}
+
+/** A separator-split slice of a token: long enough, mixed case, and a digit. */
+function tokenLikeSegment(segment: string): boolean {
+  return (
+    segment.length >= 8 &&
+    /[a-z]/.test(segment) &&
+    /[A-Z]/.test(segment) &&
+    /[0-9]/.test(segment)
+  );
 }
 
 export function shouldScanFile(file: string): boolean {

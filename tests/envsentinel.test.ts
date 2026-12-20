@@ -91,6 +91,17 @@ BAD
     expect(parseEnv('A="x\ny" # trailing\n').A).toBe("x\ny");
   });
 
+  it("keeps trailing whitespace inside a multi-line quoted value", () => {
+    // Only the first line was affected: it used to be trimmed before the
+    // quote was even seen.
+    expect(parseEnv('A="line1   \nline2"').A).toBe("line1   \nline2");
+    expect(parseEnv('A="x\t\ny"').A).toBe("x\t\ny");
+    expect(parseEnv('export A="x  \ny"').A).toBe("x  \ny");
+    expect(parseEnv('A="x   "').A).toBe("x   ");
+    // An unquoted value is still trimmed at both ends.
+    expect(parseEnv("A=value   \n").A).toBe("value");
+  });
+
   it("keeps an unterminated multi-line quote as raw text", () => {
     const env = parseEnv('A="one\ntwo\nB=3\n');
     expect(Object.keys(env)).toEqual(["A"]);
@@ -359,6 +370,15 @@ describe("scan + diff", () => {
     expect(leaks).toEqual([]);
   });
 
+  it("stays linear on a crafted JWT-like line", () => {
+    // `-` is a word boundary and part of the token class, so every repetition
+    // used to start a fresh attempt that consumed the rest of the line and
+    // backtracked: quadratic, minutes on this input. The test timeout is the
+    // bound, like the unterminated-quote parser test.
+    const line = `K=${"eyJ-".repeat(20_000)}\n`;
+    expect(scanText("crafted.env", line)).toEqual([]);
+  });
+
   it("diffs example vs env", () => {
     const d = diffExample(["A", "B"], ["B", "C"]);
     expect(d.missing).toEqual(["A"]);
@@ -381,6 +401,7 @@ describe("secret pattern fixtures", () => {
     { kind: "openai-key", value: parts("sk-", "abcdefghijklmnopqrstuvwxyz123456") },
     { kind: "openai-key", value: parts("sk-", "proj-", "abcdefghijklmnopqrstuvwxyz123456") },
     { kind: "openai-key", value: parts("sk-", "svcacct-", "abcdefghijklmnopqrstuvwxyz123456") },
+    { kind: "openai-key", value: parts("sk-", "admin-", "a".repeat(58), "T3BlbkFJ", "b".repeat(58)) },
     { kind: "openrouter-key", value: parts("sk-or-v1-", "a".repeat(64)) },
     { kind: "anthropic-key", value: parts("sk-", "ant-", "abcdefghijklmnopqrstuvwxyz123456") },
     { kind: "groq-key", value: parts("gsk_", "a".repeat(52)) },

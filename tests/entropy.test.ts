@@ -194,6 +194,19 @@ describe("entropy heuristic", () => {
     ).toMatchObject({ kind: "url-credentials", key: "database_url" });
   });
 
+  it("never echoes a key that is a token split by separators", () => {
+    // Each slice is short enough that the 20-character entropy floor skips it,
+    // but the whole is still a random token: mixed case plus digits is what a
+    // base64 slice looks like, unlike a variable-name word.
+    const token = ["Qm9w3xkP", "8vTnL2rW", "cY7hJdF5", "sGaU2bNe"].join("_");
+    expect(scanText("leak.json", `{"${token}": "v"}\n`)[0]?.key).toBeUndefined();
+    // An ordinary long key is still attributed.
+    expect(
+      scanText("app.env", `MY_LONG_TOKEN_NAME_FOR_THE_DATABASE=${RANDOM}\n`, { entropy: true })[0]
+        ?.key,
+    ).toBe("MY_LONG_TOKEN_NAME_FOR_THE_DATABASE");
+  });
+
   it("recognizes credential words between any separator", () => {
     expect(looksLikeSecretKey("spring.datasource.password")).toBe(true);
     expect(looksLikeSecretKey("x-api-key")).toBe(true);
