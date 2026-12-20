@@ -333,6 +333,32 @@ describe("standard JSON Schema import", () => {
     ).toThrow(/"minLength" must be a non-negative integer/);
   });
 
+  it("applies minimum/maximum to the numeric members of an enum", () => {
+    const schema = parseSchema({
+      type: "object",
+      properties: {
+        N: { type: "integer", enum: [1, 5], minimum: 3, maximum: 10 },
+        M: { enum: [1, "1"], minimum: 3 },
+        B: { enum: [true], minimum: 3 },
+      },
+    });
+    expect(schema.fields.N).toMatchObject({ type: "enum", values: ["5"] });
+    // The string member "1" is not a number, so the bound does not apply to it.
+    expect(schema.fields.M).toMatchObject({ type: "enum", values: ["1"] });
+    expect(schema.fields.B).toMatchObject({ type: "enum", values: ["true"] });
+    expect(validateEnv({ N: "1" }, schema).ok).toBe(false);
+    expect(validateEnv({ N: "5" }, schema).ok).toBe(true);
+  });
+
+  it("rejects an enum whose members all violate the numeric bounds", () => {
+    expect(() =>
+      parseSchema({ type: "object", properties: { A: { enum: [1, 2], minimum: 3 } } }),
+    ).toThrow(/no enum member satisfies the keywords/);
+    expect(() =>
+      parseSchema({ type: "object", properties: { A: { enum: [1], minimum: "3" } } }),
+    ).toThrow(/"minimum" must be a finite number/);
+  });
+
   it("does not apply pattern to non-string properties", () => {
     // JSON Schema defines pattern for strings only; the number field keeps
     // its previous behavior.
@@ -407,6 +433,42 @@ describe("standard JSON Schema import", () => {
       $schema: draft,
       $ref: "#/$defs/root",
       $defs: { root: { type: "object", properties: { A: { type: "string" } } } },
+    });
+    expect(schema.fields.A.type).toBe("string");
+  });
+
+  it("keeps both sides when a root $ref has sibling properties and required", () => {
+    const schema = parseSchema({
+      $schema: draft,
+      $ref: "#/$defs/base",
+      $defs: {
+        base: { type: "object", properties: { A: { type: "string" } }, required: ["A"] },
+      },
+      properties: { B: { type: "number" } },
+      required: ["B"],
+      title: "merged",
+    });
+    expect(Object.keys(schema.fields)).toEqual(["A", "B"]);
+    expect(schema.fields.A.required).toBe(true);
+    expect(schema.fields.B).toMatchObject({ type: "number", required: true });
+    expect(schema.name).toBe("merged");
+  });
+
+  it("rejects a $ref whose target and sibling define one property differently", () => {
+    expect(() =>
+      parseSchema({
+        $schema: draft,
+        $ref: "#/$defs/base",
+        $defs: { base: { type: "object", properties: { A: { type: "string" } } } },
+        properties: { A: { type: "number" } },
+      }),
+    ).toThrow(/"\$ref" target and its sibling both define property "A"/);
+    // Identical definitions merge without an error.
+    const schema = parseSchema({
+      $schema: draft,
+      $ref: "#/$defs/base",
+      $defs: { base: { type: "object", properties: { A: { type: "string" } } } },
+      properties: { A: { type: "string" } },
     });
     expect(schema.fields.A.type).toBe("string");
   });
