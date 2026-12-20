@@ -50,7 +50,10 @@ function nextPrivateKeyEnds(lines: string[]): number[] {
  * falls back to the line.
  */
 function privateKeyFingerprint(lines: string[], start: number, ends: number[]): string {
-  const end = ends[start + 1];
+  // A block that begins and ends on the same line is complete on that line:
+  // the next END belongs to another key, so hashing up to it would tie this
+  // fingerprint to unrelated content and re-report the key when that changes.
+  const end = ends[start] === start ? start : ends[start + 1];
   if (end !== undefined && end !== -1) {
     return createHash("sha256").update(lines.slice(start, end + 1).join("\n")).digest("hex");
   }

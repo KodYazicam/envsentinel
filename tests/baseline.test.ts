@@ -115,6 +115,27 @@ describe("applyBaseline", () => {
     expect(applyBaseline(rotated, baselineFromLeaks(before)).suppressed).toBe(0);
   });
 
+  it("does not tie a one-line PEM key to a later key", () => {
+    const header = ["-----BEGIN", "RSA PRIVATE KEY-----"].join(" ");
+    const end = ["-----END", "RSA PRIVATE KEY-----"].join(" ");
+    const oneLine = (tag: string): string => `${header}${tag}${end}`;
+    const before = scanTextWithFingerprints(
+      "keys.env",
+      `A=${oneLine("OLDA")}\nB=${oneLine("OLDB")}\n`,
+    );
+    // Only B changed: A is the same line and must stay suppressed.
+    const after = scanTextWithFingerprints(
+      "keys.env",
+      `A=${oneLine("OLDA")}\nB=${oneLine("NEWB")}\n`,
+    );
+    const result = applyBaseline(after, baselineFromLeaks(before));
+    expect(result.suppressed).toBe(1);
+    expect(result.kept.map((leak) => leak.line)).toEqual([2]);
+    // A rotated one-line key is still a new finding.
+    const rotated = scanTextWithFingerprints("keys.env", `A=${oneLine("NEWA")}\nB=${oneLine("OLDB")}\n`);
+    expect(applyBaseline(rotated, baselineFromLeaks(before)).kept.map((leak) => leak.line)).toEqual([1]);
+  });
+
   it("does not suppress a rotated PEM key longer than 512 lines", () => {
     const header = ["-----BEGIN", "RSA PRIVATE KEY-----"].join(" ");
     const end = ["-----END", "RSA PRIVATE KEY-----"].join(" ");
