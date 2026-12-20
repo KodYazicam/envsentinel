@@ -431,6 +431,45 @@ function looksLikePath(value: string): boolean {
   return PATH_FILE_NAME.test(last) || segments.every((segment) => segment === segment.toLowerCase());
 }
 
+/** A value that starts with a URL scheme, e.g. `postgres://`. */
+const URL_VALUE = /^[A-Za-z][A-Za-z0-9+.-]*:\/\//;
+
+/** Passwords a documentation page puts in a URL: not a real credential. */
+const PLACEHOLDER_PASSWORD =
+  /^(?:pass|passwd|password|secret|pwd|changeme|change[-_]?me|example|placeholder|dummy|test|guest|xxx+|\*+|\.{3}|\$\{.+\}|<[^>]*>|\{[^}]*\})$/i;
+
+/** Shortest embedded password reported: a shorter one is usually a placeholder. */
+const URL_PASSWORD_MIN_LENGTH = 8;
+
+/**
+ * The password embedded in a URL value (`scheme://user:password@host`), when
+ * it is long enough to be a credential and not a documentation placeholder.
+ * A URL without userinfo, or with a user name only (`https://git@github.com`,
+ * a Sentry DSN `https://public@o0.ingest.sentry.io/0`), carries no embedded
+ * secret. The URL parser splits the userinfo on the last `@`, so a password
+ * that itself contains one is read whole.
+ */
+function urlCredentialPassword(value: string): string | undefined {
+  if (!URL_VALUE.test(value)) return undefined;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return undefined;
+  }
+  if (!url.host || !url.password) return undefined;
+  let password = url.password;
+  try {
+    password = decodeURIComponent(password);
+  } catch {
+    // A malformed escape stays as written; it is still compared as a whole.
+  }
+  if (password.length < URL_PASSWORD_MIN_LENGTH || PLACEHOLDER_PASSWORD.test(password)) {
+    return undefined;
+  }
+  return password;
+}
+
 /**
  * Whether a value assigned to a credential-looking key looks like an actual
  * secret rather than a placeholder, documentation, or filler. Deliberately
@@ -493,7 +532,7 @@ export function shouldSkipDir(name: string): boolean {
 }
 
 export interface ScanOptions {
-  /** Also flag high-entropy values assigned to credential-looking keys. */
+  /** Also flag high-entropy values assigned to credential-looking keys, and passwords embedded in URLs. */
   entropy?: boolean;
 }
 
@@ -554,16 +593,19 @@ export function scanTextWithFingerprints(
     }
     // The fallback only runs when no provider pattern already explained the
     // line, so one value never produces two findings. One entropy finding per
-    // line: the first credential-looking assignment wins.
+    // line: a URL with an embedded password first (the value itself is the
+    // credential, whatever the key is called), then the first
+    // credential-looking assignment.
     if (options.entropy && !known) {
-      const guess = pairs.find(
-        (pair) => looksLikeSecretKey(pair.key) && looksHighEntropy(pair.value),
-      );
+      const urlPair = pairs.find((pair) => urlCredentialPassword(pair.value) !== undefined);
+      const guess =
+        urlPair ??
+        pairs.find((pair) => looksLikeSecretKey(pair.key) && looksHighEntropy(pair.value));
       if (guess) {
         leaks.push({
           file,
           line: i + 1,
-          kind: "high-entropy-string",
+          kind: urlPair ? "url-credentials" : "high-entropy-string",
           key: guess.key,
           fingerprint: lineFingerprint(line),
         });

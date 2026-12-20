@@ -9,6 +9,8 @@ import { FAKE_OPENAI_KEY } from "./fixtures.js";
 
 // Assembled at runtime: this file is scanned by `envsentinel scan .` too.
 const RANDOM = ["aB3d", "E5gH", "7jK9", "mN1p", "Q4sT", "6vW8", "yZ0c", "F2hJ"].join("");
+// A URL-embedded password, assembled for the same reason.
+const URL_PASSWORD = ["s3cr3t", "P@ss", "w0rd"].join("");
 
 describe("entropy heuristic", () => {
   it("is off by default", () => {
@@ -68,6 +70,52 @@ describe("entropy heuristic", () => {
   it("does not report a line twice when a provider pattern already matched", () => {
     const leaks = scanText("app.env", `OPENAI_API_KEY=${FAKE_OPENAI_KEY}\n`, { entropy: true });
     expect(leaks.map((leak) => leak.kind)).toEqual(["openai-key"]);
+  });
+
+  it("flags a password embedded in a URL value whatever the key is called", () => {
+    const lines = [
+      `DATABASE_URL=postgres://admin:${URL_PASSWORD}@db.example.com:5432/app`,
+      `REDIS_URL=redis://:${URL_PASSWORD}@cache.internal:6379`,
+      `SMTP_URL=smtp://mailer:${URL_PASSWORD}@mail.example.com:587`,
+      `MONGO_URI=mongodb+srv://dbuser:${URL_PASSWORD}@cluster0.mongodb.net/prod`,
+    ];
+    for (const line of lines) {
+      const leaks = scanText("app.env", `${line}\n`, { entropy: true });
+      expect(leaks, line).toHaveLength(1);
+      expect(leaks[0].kind, line).toBe("url-credentials");
+    }
+  });
+
+  it("keeps URL placeholders and password-less URLs quiet", () => {
+    const lines = [
+      `DATABASE_URL=postgres://user:password@localhost/db`,
+      `DATABASE_URL=postgres://user:pass@localhost/db`,
+      `API_URL=https://example.com/path`,
+      `GIT_URL=https://git@github.com/KodYazicam/envsentinel.git`,
+      `REDIS_URL=redis://localhost:6379`,
+      "SMTP_URL=smtp://mailer:${SMTP_PASSWORD}@mail.example.com:587",
+      `AMQP_URL=amqp://guest:guest@rabbit:5672`,
+    ];
+    for (const line of lines) {
+      expect(scanText("app.env", `${line}\n`, { entropy: true }), line).toEqual([]);
+    }
+  });
+
+  it("only reports URL credentials with --entropy", () => {
+    expect(scanText("app.env", `DATABASE_URL=postgres://admin:${URL_PASSWORD}@db:5432/app\n`)).toEqual([]);
+  });
+
+  it("reports URL credentials from structured assignments", () => {
+    const yaml = scanText("app.yaml", `database_url: postgres://admin:${URL_PASSWORD}@db:5432/app\n`, { entropy: true });
+    expect(yaml[0]).toMatchObject({ kind: "url-credentials", key: "database_url" });
+    const json = scanText("app.json", `{"database_url": "postgres://admin:${URL_PASSWORD}@db:5432/app"}\n`, { entropy: true });
+    expect(json[0]).toMatchObject({ kind: "url-credentials", key: "database_url" });
+  });
+
+  it("does not report a URL twice when a provider pattern already matched", () => {
+    const token = ["ghp_", "abcdefghijklmnopqrstuvwxyz", "0123456789"].join("");
+    const leaks = scanText("app.env", `GIT_URL=https://user:${token}@github.com/x/y.git\n`, { entropy: true });
+    expect(leaks.map((leak) => leak.kind)).toEqual(["github-token"]);
   });
 
   it("reads structured assignments from JSON, YAML, and TOML", () => {

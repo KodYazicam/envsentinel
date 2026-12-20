@@ -126,7 +126,7 @@ export function createMcpServer(): McpServer {
         entropy: z
           .boolean()
           .optional()
-          .describe("Also flag high-entropy values assigned to credential-looking keys. Default: false."),
+          .describe("Also flag high-entropy values assigned to credential-looking keys, and passwords embedded in URLs. Default: false."),
       }),
       outputSchema: z.object({
         root: z.string().nullable(),

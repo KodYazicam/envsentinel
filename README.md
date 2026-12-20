@@ -268,7 +268,7 @@ Default env file: `.env`.
 | `--since` | `scan` reads only the working-tree files that differ from a git ref; cannot be combined with `--staged` or a target |
 | `--history` | `scan` reads the blobs touched by the last commits reachable from HEAD instead of the working tree and reports the oldest scanned commit that still contains each finding; cannot be combined with a target, `--staged`, or `--since` |
 | `--depth` | `scan --history` walks this many commits (default `100`); `--depth all` walks the whole history |
-| `--entropy` | `scan` also flags long random-looking values assigned to credential-like keys (a heuristic, off by default) |
+| `--entropy` | `scan` also flags long random-looking values assigned to credential-like keys, and passwords embedded in URL values (a heuristic, off by default) |
 | `--scan` | `doctor` also scans the tree for leaked secrets (the skip list and `.envsentinelignore` apply) |
 | `--baseline` | `scan` suppresses the findings recorded in a baseline file (same file, kind, and line fingerprint); only new findings fail the run |
 | `--write-baseline` | `scan` records the current findings into a baseline file instead of reporting them; `-` prints it to stdout |
@@ -386,7 +386,7 @@ With `--github`, each leak becomes a GitHub Actions annotation (`::error file=..
 envsentinel scan . --github
 ```
 
-`--entropy` adds a heuristic on top of the provider patterns: a long value (20+ characters) with high Shannon entropy assigned to a credential-looking key (`*_KEY`, `TOKEN`, `SECRET`, `PASSWORD`, ...) is reported as `high-entropy-string`, even when no provider pattern knows its format. Assignments are read from `.env` lines and from structured lines (`"key": "value"`, `key: value`, `key = value`), so JSON, YAML, and TOML configs are covered too. It is off by default because it guesses: obvious placeholders, `$VAR` references, repeated filler, and sequential strings are skipped, and a line already matched by a provider pattern is not reported twice. Adopt it with a baseline in a repository that has legitimate random-looking values:
+`--entropy` adds a heuristic on top of the provider patterns: a long value (20+ characters) with high Shannon entropy assigned to a credential-looking key (`*_KEY`, `TOKEN`, `SECRET`, `PASSWORD`, ...) is reported as `high-entropy-string`, even when no provider pattern knows its format. A URL value that carries its own password (`postgres://user:password@host/db`, `redis://:password@host`) is reported as `url-credentials` whatever the key is called, because the value itself is the credential; placeholders (`https://user:pass@host`) and user-name-only URLs (`https://git@github.com/...`) are skipped. Assignments are read from `.env` lines and from structured lines (`"key": "value"`, `key: value`, `key = value`), so JSON, YAML, and TOML configs are covered too. It is off by default because it guesses: obvious placeholders, `$VAR` references, repeated filler, and sequential strings are skipped, and a line already matched by a provider pattern is not reported twice. Adopt it with a baseline in a repository that has legitimate random-looking values:
 
 ```bash
 envsentinel scan . --entropy
@@ -486,7 +486,7 @@ The action builds this repository (no npm registry) and runs `check` (then `scan
 | `annotations` | `false` | Pass `--github` to check and scan, so problems show inline on the pull request diff |
 | `exclude` | empty | Newline-separated paths for `scan --exclude` |
 | `baseline` | empty | `scan --baseline <file>`, so only findings not in the baseline fail |
-| `entropy` | `false` | `scan --entropy` (also flag high-entropy values assigned to credential-like keys) |
+| `entropy` | `false` | `scan --entropy` (also flag high-entropy values assigned to credential-like keys, and passwords embedded in URLs) |
 | `since` | empty | `scan --since <ref>` (only files changed since a git ref; the whole tree is scanned otherwise) |
 | `history` | `false` | `scan --history` (the checkout needs the full history: `fetch-depth: 0`) |
 | `history-depth` | empty | `scan --depth <n\|all>` together with `history` |
