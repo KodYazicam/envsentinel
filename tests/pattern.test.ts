@@ -164,6 +164,15 @@ describe("patternSamples", () => {
     expect(patternSamples("^(?:a{10})?$", { maxLength: 5 })).toEqual([""]);
   });
 
+  it("gives every repeat count a share of the sample budget", () => {
+    // The one-repeat child fills the whole limit on its own, so the two-repeat
+    // child - the only way to reach 16 characters - must still be generated.
+    const pattern = "^(?:(?:\\w\\w-\\w){1,2}){1,2}$";
+    const samples = patternSamples(pattern, { minLength: 16, maxLength: 16 });
+    expect(samples.length).toBeGreaterThan(0);
+    for (const value of samples) expect(matches(pattern, value), value).toBe(true);
+  });
+
   it("gives every alternative a share of the sample budget", () => {
     // The first branch can never match (a `$` in the middle), but it fills a
     // whole budget on its own: the second branch must still be tried.

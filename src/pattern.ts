@@ -570,13 +570,31 @@ function generate(node: RegexNode, options: GenerateOptions): string[] {
       // itself have no sample that fits the budget (`(?:a{10})?`).
       if (counts.includes(0)) addUnique(results, "", options);
       const parts = generate(node.node, options).sort((a, b) => characterLength(a) - characterLength(b));
+      // Every count gets a share of the limit. Letting the first (shortest)
+      // count fill it alone hides a longer repetition that is the only way to
+      // reach minLength: `^(?:\w\w-\w){1,2}$` at length 16 needs the two-repeat
+      // child, but the one-repeat samples are already `limit` long.
+      const quota = Math.max(1, Math.floor(options.limit / Math.max(1, counts.length)));
       for (const count of counts) {
         if (count === 0) continue;
-        for (const part of parts) {
-          // Parts are shortest first, so every later one is over budget too.
-          if (characterLength(part) * count > options.maxLength) break;
+        // For this count, a child of about minLength / count characters is
+        // what reaches the caller's minimum: take the closest parts first
+        // instead of only the shortest ones.
+        const ideal = options.minLength > 0 ? Math.ceil(options.minLength / count) : 0;
+        const ordered =
+          parts.length < 2
+            ? parts
+            : [...parts].sort(
+                (a, b) => Math.abs(characterLength(a) - ideal) - Math.abs(characterLength(b) - ideal),
+              );
+        let added = 0;
+        for (const part of ordered) {
+          if (characterLength(part) * count > options.maxLength) continue;
+          const before = results.length;
           addUnique(results, part.repeat(count), options);
-          if (results.length >= options.limit) return results;
+          if (results.length === before) continue;
+          added += 1;
+          if (added >= quota) break;
         }
       }
       return results;
