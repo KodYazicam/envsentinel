@@ -5,6 +5,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.17.9] - 2026-12-20
+
+A consistency patch for the MCP server: `validate_env` reports the same
+assignment lines as `check --json`. No new commands or flags.
+
+Related: [#248](https://github.com/KodYazicam/envsentinel/pull/248).
+
+### Fixed
+
+- The MCP `validate_env` tool now attributes an issue to the line of its
+  assignment, like `check --json`: a validation error, a duplicate
+  assignment (the last one wins), and an `expand` warning carry the `line`
+  its output schema already declared.
+  ([#248](https://github.com/KodYazicam/envsentinel/pull/248), closes
+  [#247](https://github.com/KodYazicam/envsentinel/issues/247))
+
 ## [1.17.8] - 2026-12-19
 
 A correctness patch for pattern sampling: every alternative gets a share of
