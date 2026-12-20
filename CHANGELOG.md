@@ -5,6 +5,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.17.10] - 2026-12-20
+
+A correctness patch for baseline fingerprints: a one-line PEM private key is
+hashed on its own line. No new commands or flags.
+
+Related: [#250](https://github.com/KodYazicam/envsentinel/pull/250).
+
+### Fixed
+
+- `scan --baseline` no longer re-reports an unchanged PEM private key that
+  begins and ends on the same line when a later key in the file changes: the
+  fingerprint of a complete one-line block is the line itself instead of the
+  span up to the next END marker.
+  ([#250](https://github.com/KodYazicam/envsentinel/pull/250), closes
+  [#249](https://github.com/KodYazicam/envsentinel/issues/249))
+
 ## [1.17.9] - 2026-12-20
 
 A consistency patch for the MCP server: `validate_env` reports the same
