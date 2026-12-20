@@ -5,6 +5,24 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.3] - 2026-12-20
+
+A correctness patch for generated examples: the pattern sampler no longer
+returns a string with an unpaired surrogate. No new commands or flags.
+
+Related: [#260](https://github.com/KodYazicam/envsentinel/pull/260).
+
+### Fixed
+
+- `example` no longer writes an unpaired surrogate for an astral character.
+  A character class holding one (`[😀]`) was sampled as its two UTF-16
+  halves, and padding to `minLength` repeated the last code unit; the written
+  file held U+FFFD, so `check` rejected it and `example --check` stayed stale
+  forever. Literals are read as whole code points, padding uses the last code
+  point, and a candidate that is not well formed is discarded.
+  ([#260](https://github.com/KodYazicam/envsentinel/pull/260), closes
+  [#259](https://github.com/KodYazicam/envsentinel/issues/259))
+
 ## [1.18.2] - 2026-12-20
 
 A correctness patch for length bounds: `minLength` / `maxLength` count
