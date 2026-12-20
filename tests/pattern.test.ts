@@ -16,6 +16,17 @@ describe("patternSamples", () => {
     expect(patternSamples("^(?<name>ab)$")).toContain("ab");
   });
 
+  it("measures samples in characters, not UTF-16 code units", () => {
+    // "😀" is one character but two code units: padding to a three-character
+    // minimum must add two characters, not one.
+    const samples = patternSamples("^😀+$", { minLength: 3, maxLength: 6 });
+    expect(samples.length).toBeGreaterThan(0);
+    for (const sample of samples) {
+      expect(matches("^😀+$", sample), sample).toBe(true);
+      expect([...sample].length, sample).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it("every sample matches the real regexp", () => {
     const patterns = [
       "^abc$",

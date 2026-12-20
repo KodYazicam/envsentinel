@@ -238,6 +238,19 @@ export function formatEnvValue(value: string): string {
   return `"${escaped}"`;
 }
 
+/**
+ * Length in characters (Unicode code points), not UTF-16 code units: an emoji
+ * or any other astral character counts once, which is what `minLength` /
+ * `maxLength` mean (JSON Schema defines a string's length the same way).
+ * `value.length` would count a surrogate pair twice.
+ */
+export function characterLength(value: string): number {
+  let length = 0;
+  // A string iterator yields code points, so a surrogate pair is one step.
+  for (const _char of value) length += 1;
+  return length;
+}
+
 export function stringifyEnv(map: EnvMap): string {
   return Object.entries(map)
     .map(([k, v]) => {

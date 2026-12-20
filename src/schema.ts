@@ -1,5 +1,5 @@
 import { convertJsonSchema, isJsonSchema } from "./json-schema.js";
-import { formatEnvValue, ownValue } from "./parse.js";
+import { formatEnvValue, ownValue, characterLength } from "./parse.js";
 import { patternSamples } from "./pattern.js";
 
 export type EnvType = "string" | "number" | "boolean" | "url" | "email" | "enum" | "json";
@@ -227,12 +227,16 @@ export function coerce(value: string, field: FieldSchema): unknown {
   if (field.pattern !== undefined && !new RegExp(field.pattern).test(value)) {
     throw new Error(`does not match pattern ${field.pattern}`);
   }
-  // The length bounds also see the raw string, like pattern.
-  if (field.minLength !== undefined && value.length < field.minLength) {
-    throw new Error(`shorter than ${field.minLength} characters`);
-  }
-  if (field.maxLength !== undefined && value.length > field.maxLength) {
-    throw new Error(`longer than ${field.maxLength} characters`);
+  // The length bounds also see the raw string, like pattern, counted in
+  // characters (code points): an emoji is one character, not two.
+  if (field.minLength !== undefined || field.maxLength !== undefined) {
+    const length = characterLength(value);
+    if (field.minLength !== undefined && length < field.minLength) {
+      throw new Error(`shorter than ${field.minLength} characters`);
+    }
+    if (field.maxLength !== undefined && length > field.maxLength) {
+      throw new Error(`longer than ${field.maxLength} characters`);
+    }
   }
   switch (field.type) {
     case "number": {
@@ -435,8 +439,9 @@ function preferredPlaceholder(key: string, field: FieldSchema): string {
 /** Whether a candidate satisfies every constraint `coerce` would check. */
 function acceptsPlaceholder(value: string, field: FieldSchema): boolean {
   if (field.required !== false && value === "") return false;
-  if (field.minLength !== undefined && value.length < field.minLength) return false;
-  if (field.maxLength !== undefined && value.length > field.maxLength) return false;
+  const length = characterLength(value);
+  if (field.minLength !== undefined && length < field.minLength) return false;
+  if (field.maxLength !== undefined && length > field.maxLength) return false;
   try {
     coerce(value, field);
     return true;
@@ -631,9 +636,10 @@ function clampNumber(value: number, field: FieldSchema): number {
 }
 
 function fitsLength(value: string, field: FieldSchema): boolean {
+  const length = characterLength(value);
   return (
-    (field.minLength === undefined || value.length >= field.minLength) &&
-    (field.maxLength === undefined || value.length <= field.maxLength)
+    (field.minLength === undefined || length >= field.minLength) &&
+    (field.maxLength === undefined || length <= field.maxLength)
   );
 }
 
@@ -644,27 +650,32 @@ function fitsLength(value: string, field: FieldSchema): boolean {
  */
 function fitLength(value: string, field: FieldSchema): string {
   const { minLength, maxLength } = field;
-  if (maxLength !== undefined && value.length > maxLength) {
+  if (maxLength !== undefined && characterLength(value) > maxLength) {
     if (field.type === "url") value = "http://a";
     else if (field.type === "email") value = "a@b.c";
     else if (field.type === "json") value = maxLength >= 2 ? "{}" : maxLength === 1 ? "0" : "";
-    else value = value.slice(0, maxLength);
+    // Slice by code points: cutting a surrogate pair in half would leave a
+    // lone surrogate in the generated file.
+    else value = [...value].slice(0, maxLength).join("");
   }
-  if (minLength === undefined || value.length >= minLength) return value;
+  const length = characterLength(value);
+  if (minLength === undefined || length >= minLength) return value;
+  const needed = minLength - length;
   switch (field.type) {
     case "url": {
       const base = value.endsWith("/") ? value : `${value}/`;
-      return base.length >= minLength ? base : base + "x".repeat(minLength - base.length);
+      const missing = minLength - characterLength(base);
+      return missing <= 0 ? base : base + "x".repeat(missing);
     }
     case "email": {
       const at = value.indexOf("@");
-      const pad = "x".repeat(minLength - value.length);
+      const pad = "x".repeat(needed);
       return at < 0 ? value + pad : `${value.slice(0, at)}${pad}${value.slice(at)}`;
     }
     case "json":
-      return value + " ".repeat(minLength - value.length);
+      return value + " ".repeat(needed);
     default:
-      return value + "x".repeat(minLength - value.length);
+      return value + "x".repeat(needed);
   }
 }
 

@@ -700,6 +700,17 @@ describe("constraint fields", () => {
     expect(validateEnv({ NAME: "abcdef" }, parsed).issues[0].message).toBe("longer than 5 characters");
   });
 
+  it("counts length bounds in characters, not UTF-16 code units", () => {
+    const parsed = parseSchema({ fields: { NAME: { type: "string", minLength: 2, maxLength: 3 } } });
+    // "😀" is one character (two code units): it must fail a two-character
+    // minimum instead of passing it, and pass a one-character maximum.
+    expect(validateEnv({ NAME: "😀" }, parsed).issues[0].message).toBe("shorter than 2 characters");
+    expect(validateEnv({ NAME: "😀a" }, parsed).ok).toBe(true);
+    expect(validateEnv({ NAME: "😀😀😀😀" }, parsed).issues[0].message).toBe("longer than 3 characters");
+    const one = parseSchema({ fields: { NAME: { type: "string", maxLength: 1 } } });
+    expect(validateEnv({ NAME: "😀" }, one).ok).toBe(true);
+  });
+
   it("checks a default against the bounds", () => {
     expect(() =>
       parseSchema({ fields: { PORT: { type: "number", min: 10, default: "5" } } }),
@@ -739,6 +750,7 @@ describe("constraint fields", () => {
       { EMAIL: { type: "email", minLength: 30 } },
       { BLOB: { type: "json", minLength: 8 } },
       { MODE: { type: "enum", values: ["a", "production"], minLength: 5 } },
+      { EMOJI: { type: "enum", values: ["😀😀😀😀"], maxLength: 4 } },
     ];
     for (const fields of cases) {
       const parsed = parseSchema({ fields });
@@ -769,6 +781,7 @@ describe("constraint fields", () => {
       // unanchored on one side: padding still satisfies the real regex.
       { URL_PREFIX: { type: "string", pattern: "^https?://", minLength: 9 } },
       { SUFFIX: { type: "string", pattern: "abc$", minLength: 5 } },
+      { EMOJI: { type: "string", pattern: "^😀+$", minLength: 3 } },
     ];
     for (const fields of cases) {
       const parsed = parseSchema({ fields });
