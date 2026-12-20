@@ -255,4 +255,15 @@ describe("cli --workspace", () => {
       }
     }
   });
+
+  it("rejects an output path that leaves the package in workspace mode", () => {
+    const root = monorepo();
+    for (const cmd of ["example", "types"]) {
+      for (const out of ["../shared", "/tmp/shared"]) {
+        const result = capture(() => run([cmd, "--workspace", "-o", out], root));
+        expect(result.code).toBe(1);
+        expect(result.err.join("\n")).toContain("--workspace resolves -o inside each package");
+      }
+    }
+  });
 });

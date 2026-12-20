@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, resolve, relative } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve, relative } from "node:path";
 import { formatEnvValue, duplicateKeys, ownValue, parseEnv, setOwn } from "./parse.js";
 import { validateEnv, exampleFromSchema, typesFromSchema, type Issue } from "./schema.js";
 import { scanTextWithFingerprints, diffExample, isScannableFile, type FingerprintedLeak } from "./scan.js";
@@ -920,8 +920,17 @@ export function run(argv: string[], cwd = process.cwd()): number {
       if (cmd === "example" || cmd === "types") {
         // One package generates one file; concatenating them on stdout would
         // silently produce a file that is valid for no package.
-        if (outFlag(flag) === "-") {
+        const out = outFlag(flag);
+        if (out === "-") {
           throw new Error(`--workspace cannot be combined with -o - (${cmd} writes one file per package)`);
+        }
+        // The output path resolves inside each package. A shared path would be
+        // written once per package and only the last package's file would
+        // remain, so it is refused instead of silently losing all but one.
+        if (out !== undefined && (isAbsolute(out) || out.split(/[\\/]/).includes(".."))) {
+          throw new Error(
+            `--workspace resolves -o inside each package; use a relative path without ".." (got "${out}")`,
+          );
         }
         return runWorkspaceCommand(cwd, argvFromParsed(cmd, parsed, "--workspace"));
       }
