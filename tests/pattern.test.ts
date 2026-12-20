@@ -17,14 +17,29 @@ describe("patternSamples", () => {
   });
 
   it("measures samples in characters, not UTF-16 code units", () => {
-    // "😀" is one character but two code units: padding to a three-character
-    // minimum must add two characters, not one.
-    const samples = patternSamples("^😀+$", { minLength: 3, maxLength: 6 });
+    // "😀" is one character but two code units: padding an unanchored sample
+    // to a three-character minimum must add two characters, not one.
+    const samples = patternSamples("😀", { minLength: 3, maxLength: 3 });
     expect(samples.length).toBeGreaterThan(0);
     for (const sample of samples) {
-      expect(matches("^😀+$", sample), sample).toBe(true);
-      expect([...sample].length, sample).toBeGreaterThanOrEqual(3);
+      expect(matches("😀", sample), sample).toBe(true);
+      expect([...sample].length, sample).toBe(3);
     }
+  });
+
+  it("never samples an unpaired surrogate", () => {
+    // A sample with half of an astral character cannot survive being written
+    // as UTF-8 (it becomes U+FFFD), so it must not be returned even when the
+    // code-unit RegExp accepts it.
+    const wellFormed = (value: string): boolean =>
+      !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(value);
+    for (const pattern of ["b[😀]", "[😀]", "😀?", "^😀+$", "(😀|a){2}"]) {
+      for (const sample of patternSamples(pattern, { minLength: 1, maxLength: 8 })) {
+        expect(wellFormed(sample), `${pattern} -> ${JSON.stringify(sample)}`).toBe(true);
+      }
+    }
+    // An astral class member is sampled as the whole character, not its halves.
+    expect(patternSamples("[😀]", { minLength: 1, maxLength: 1 })).toContain("😀");
   });
 
   it("every sample matches the real regexp", () => {
