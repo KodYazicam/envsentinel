@@ -1,4 +1,5 @@
 import type { EnvType, FieldSchema } from "./schema.js";
+import { characterLength } from "./parse.js";
 
 /**
  * Import the useful subset of a standard JSON Schema (Draft 2020-12) document
@@ -377,8 +378,8 @@ function convertProperty(
       // as-is: string keywords never applied to that member.
       if (enumValues!.scalarMembers.has(value)) return true;
       if (!enumValues!.stringMembers.has(value)) return true;
-      if (minLength !== undefined && value.length < minLength) return false;
-      if (maxLength !== undefined && value.length > maxLength) return false;
+      if (minLength !== undefined && characterLength(value) < minLength) return false;
+      if (maxLength !== undefined && characterLength(value) > maxLength) return false;
       return regex === undefined || regex.test(value);
     });
     if (values.length === 0) fail(source, `${label}: no enum member satisfies the string keywords`);

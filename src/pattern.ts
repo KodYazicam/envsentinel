@@ -1,3 +1,5 @@
+import { characterLength } from "./parse.js";
+
 /**
  * A tiny, bounded regex sampler.
  *
@@ -11,6 +13,10 @@
  * lookarounds, backreferences, and unicode property escapes are unsupported
  * (an empty list is returned), generation is capped, and every sample is
  * verified with the real RegExp before it is returned.
+ *
+ * Length accounting is in characters (code points), the same unit the
+ * caller's minLength/maxLength use: an astral character in a class or a
+ * literal must count once, or a sample is dropped or accepted one off.
  */
 
 interface EmptyNode {
@@ -392,7 +398,7 @@ interface GenerateOptions {
 }
 
 function addUnique(target: string[], value: string, options: GenerateOptions): void {
-  if (value.length > options.maxLength) return;
+  if (characterLength(value) > options.maxLength) return;
   if (!target.includes(value)) target.push(value);
 }
 
@@ -406,8 +412,9 @@ function addUnique(target: string[], value: string, options: GenerateOptions): v
  * sample the pattern rejects.
  */
 function paddedSamples(value: string, minLength: number): string[] {
-  if (value.length >= minLength) return [value];
-  const needed = minLength - value.length;
+  const length = characterLength(value);
+  if (length >= minLength) return [value];
+  const needed = minLength - length;
   const last = value.slice(-1);
   // `x` is the neutral filler; the last character is tried next because a
   // class-restricted tail (`[0-9]+`) is usually extended by itself.
@@ -436,8 +443,9 @@ function generateSequence(nodes: RegexNode[], options: GenerateOptions): string[
     // Prefixes that leave the same budget share one generation.
     const cache = new Map<string, string[]>();
     for (const prefix of results) {
-      const remainingMin = Math.max(0, options.minLength - prefix.length - suffixMin[i + 1]);
-      const remainingMax = options.maxLength - prefix.length - suffixMin[i + 1];
+      const prefixLength = characterLength(prefix);
+      const remainingMin = Math.max(0, options.minLength - prefixLength - suffixMin[i + 1]);
+      const remainingMax = options.maxLength - prefixLength - suffixMin[i + 1];
       if (remainingMax < 0) continue;
       const id = `${remainingMin}:${remainingMax}`;
       let parts = cache.get(id);
@@ -527,12 +535,12 @@ function generate(node: RegexNode, options: GenerateOptions): string[] {
       // Zero repetitions match no matter what the child is: the child may
       // itself have no sample that fits the budget (`(?:a{10})?`).
       if (counts.includes(0)) addUnique(results, "", options);
-      const parts = generate(node.node, options).sort((a, b) => a.length - b.length);
+      const parts = generate(node.node, options).sort((a, b) => characterLength(a) - characterLength(b));
       for (const count of counts) {
         if (count === 0) continue;
         for (const part of parts) {
           // Parts are shortest first, so every later one is over budget too.
-          if (part.length * count > options.maxLength) break;
+          if (characterLength(part) * count > options.maxLength) break;
           addUnique(results, part.repeat(count), options);
           if (results.length >= options.limit) return results;
         }
@@ -582,7 +590,8 @@ export function patternSamples(pattern: string, options: PatternSampleOptions = 
     const samples: string[] = [];
     for (const value of generated) {
       for (const candidate of paddedSamples(value, minLength)) {
-        if (candidate.length < minLength || candidate.length > cap) continue;
+        const length = characterLength(candidate);
+        if (length < minLength || length > cap) continue;
         if (!regex.test(candidate) || seen.has(candidate)) continue;
         seen.add(candidate);
         samples.push(candidate);

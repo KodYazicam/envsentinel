@@ -183,6 +183,17 @@ describe("standard JSON Schema import", () => {
     expect(validateEnv({ A: "bb", B: "1" }, schema).ok).toBe(true);
   });
 
+  it("counts enum member length in characters, not UTF-16 code units", () => {
+    // JSON Schema defines a string's length as its number of characters:
+    // "😀" is one character even though it is two UTF-16 code units.
+    const schema = parseSchema({
+      type: "object",
+      properties: { A: { enum: ["😀", "😀ok"], maxLength: 1 } },
+    });
+    expect(schema.fields.A.values).toEqual(["😀"]);
+    expect(validateEnv({ A: "😀" }, schema).ok).toBe(true);
+  });
+
   it("keeps a mixed-type enum member that a string keyword rejects", () => {
     const schema = parseSchema({
       type: "object",
