@@ -5,6 +5,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.17.11] - 2026-12-20
+
+A hardening patch for the secret scanner: PEM block fingerprints are bounded,
+so a crafted file cannot make a scan quadratic. No new commands or flags.
+
+Related: [#252](https://github.com/KodYazicam/envsentinel/pull/252).
+
+### Fixed
+
+- The scanner no longer hashes the same long PEM suffix once per BEGIN header:
+  a scan-wide hash budget keeps whole-block fingerprints for real keys and
+  falls back to the line fingerprint once it is spent, so a file with thousands
+  of headers before one END stays fast.
+  ([#252](https://github.com/KodYazicam/envsentinel/pull/252), closes
+  [#251](https://github.com/KodYazicam/envsentinel/issues/251))
+
 ## [1.17.10] - 2026-12-20
 
 A correctness patch for baseline fingerprints: a one-line PEM private key is
