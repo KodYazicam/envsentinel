@@ -5,6 +5,44 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.6] - 2026-12-20
+
+Five fixes from a full audit: a multi-line quoted value keeps its trailing
+whitespace, expanding a long reference chain is linear instead of quadratic,
+and the scanner detects OpenAI admin keys, stays linear on a crafted
+JWT-shaped line, and does not echo a separator-split token as a key. No new
+commands or flags.
+
+Related: [#275](https://github.com/KodYazicam/envsentinel/pull/275).
+
+### Fixed
+
+- A multi-line quoted value keeps the trailing spaces or tab of its first
+  line: the line was trimmed before the quote was even seen, and the value
+  trimmed again. Only the start of a line is trimmed now, and the end of a
+  value only when it is unquoted.
+  ([#275](https://github.com/KodYazicam/envsentinel/pull/275), closes
+  [#271](https://github.com/KodYazicam/envsentinel/issues/271))
+- Expanding references in a long chain is linear: a key cut by the depth
+  limit is retried when the key where its walk stopped resolves, not on every
+  pass (a 1000-key chain went from 1.6M property reads to 70k, with the same
+  result).
+  ([#275](https://github.com/KodYazicam/envsentinel/pull/275), closes
+  [#270](https://github.com/KodYazicam/envsentinel/issues/270))
+- `scan` detects OpenAI admin keys (`sk-admin-...`), which the existing
+  `sk-` patterns missed across the hyphen.
+  ([#275](https://github.com/KodYazicam/envsentinel/pull/275), closes
+  [#274](https://github.com/KodYazicam/envsentinel/issues/274))
+- `scan` stays linear on a crafted JWT-shaped line: a token character before
+  `eyJ` no longer restarts an attempt that consumed the rest of the line.
+  ([#275](https://github.com/KodYazicam/envsentinel/pull/275), closes
+  [#273](https://github.com/KodYazicam/envsentinel/issues/273))
+- `scan` does not echo a key that is itself a token split by separators: a
+  segment that is long, mixed case, and carries a digit counts as a token
+  slice, and provider patterns are tried on each segment too.
+  ([#275](https://github.com/KodYazicam/envsentinel/pull/275), closes
+  [#272](https://github.com/KodYazicam/envsentinel/issues/272))
+
 ## [1.18.5] - 2026-12-20
 
 Three correctness fixes: a secret is no longer echoed as a variable name, JSON
