@@ -93,8 +93,10 @@ interface EnumValues {
   values: string[];
   /** Stringified values that came from a string member: string keywords apply. */
   stringMembers: Set<string>;
-  /** Stringified values that came from a non-string member: string keywords do not. */
-  scalarMembers: Set<string>;
+  /** Stringified values that came from a number member: numeric keywords apply. */
+  numberMembers: Set<string>;
+  /** Stringified values that came from a boolean member: no keyword narrows them. */
+  booleanMembers: Set<string>;
 }
 
 function enumFrom(property: Record<string, unknown>, source: string, label: string): EnumValues | undefined {
@@ -132,15 +134,17 @@ function enumFrom(property: Record<string, unknown>, source: string, label: stri
 function enumValuesOf(members: unknown[], source: string, label: string): EnumValues {
   const values: string[] = [];
   const stringMembers = new Set<string>();
-  const scalarMembers = new Set<string>();
+  const numberMembers = new Set<string>();
+  const booleanMembers = new Set<string>();
   for (const member of members) {
     const value = enumValue(member, source, label);
     if (typeof member === "string") stringMembers.add(value);
-    else scalarMembers.add(value);
+    else if (typeof member === "number") numberMembers.add(value);
+    else booleanMembers.add(value);
     // 1 and "1" are distinct JSON Schema members but the same env string.
     if (!values.includes(value)) values.push(value);
   }
-  return { values, stringMembers, scalarMembers };
+  return { values, stringMembers, numberMembers, booleanMembers };
 }
 
 function defaultValue(value: unknown, source: string, label: string): string {
@@ -200,11 +204,97 @@ function pointerTarget(
   return current;
 }
 
+/** Deep equality of two schema fragments (JSON values). */
+function sameSchema(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((item, index) => sameSchema(item, b[index]));
+  }
+  if (isRecord(a) && isRecord(b)) {
+    const keys = Object.keys(a);
+    return (
+      keys.length === Object.keys(b).length &&
+      keys.every((key) => Object.hasOwn(b, key) && sameSchema(a[key], b[key]))
+    );
+  }
+  return false;
+}
+
+/**
+ * Keywords that are annotations or document metadata: when a sibling repeats
+ * one, the sibling value is the one the reader sees, so overriding is safe.
+ */
+const OVERRIDABLE = new Set([
+  "$schema",
+  "$id",
+  "$anchor",
+  "$comment",
+  "$defs",
+  "definitions",
+  "title",
+  "description",
+  "default",
+  "examples",
+  "deprecated",
+  "readOnly",
+  "writeOnly",
+  "format",
+]);
+
+/**
+ * Combine a resolved `$ref` target with its sibling keywords. Draft 2020-12
+ * applies both, so a plain spread is wrong: a sibling `properties` would drop
+ * the target's fields and a sibling `required` would lose the target's names.
+ * `properties` maps are merged (a name both define must be identical, since
+ * envsentinel cannot intersect two schemas) and `required` arrays are united.
+ * Annotations keep the sibling override; any other keyword that disagrees is
+ * an error instead of silently keeping one side.
+ */
+function mergeRefSiblings(
+  resolved: Record<string, unknown>,
+  siblings: Record<string, unknown>,
+  source: string,
+  label: string,
+): Record<string, unknown> {
+  const merged: Record<string, unknown> = { ...resolved };
+  for (const [key, value] of Object.entries(siblings)) {
+    const existing = merged[key];
+    if (existing === undefined) {
+      merged[key] = value;
+    } else if (key === "required" && Array.isArray(existing) && Array.isArray(value)) {
+      merged[key] = [...new Set([...existing, ...value])];
+    } else if (key === "properties" && isRecord(existing) && isRecord(value)) {
+      const properties: Record<string, unknown> = { ...existing };
+      for (const [name, schema] of Object.entries(value)) {
+        if (Object.hasOwn(properties, name) && !sameSchema(properties[name], schema)) {
+          fail(
+            source,
+            `${label}: "$ref" target and its sibling both define property ${JSON.stringify(name)}; envsentinel cannot intersect them`,
+          );
+        }
+        properties[name] = schema;
+      }
+      merged[key] = properties;
+    } else if (key === "required" || key === "properties") {
+      // A malformed sibling value: keep it so the regular validation reports it.
+      merged[key] = value;
+    } else if (OVERRIDABLE.has(key) || sameSchema(existing, value)) {
+      merged[key] = value;
+    } else {
+      fail(
+        source,
+        `${label}: "$ref" target and its sibling both set "${key}" differently; envsentinel cannot intersect them`,
+      );
+    }
+  }
+  return merged;
+}
+
 /**
  * Resolve a local `$ref` against the original document, following chains and
- * rejecting cycles. Sibling keywords are merged over the referenced schema
+ * rejecting cycles. Sibling keywords are combined with the referenced schema
  * (Draft 2020-12 applies both), so `{ "$ref": "#/$defs/base", "default": "x" }`
- * keeps the override.
+ * keeps the override while `properties` and `required` keep both sides.
  */
 function resolveRef(
   raw: unknown,
@@ -236,7 +326,7 @@ function resolveRef(
     fail(source, `${label}: "$ref" resolves to the boolean schema "false", which allows no value`);
   }
   if (!isRecord(resolved)) fail(source, `${label}: "$ref" must resolve to a schema object`);
-  return { ...resolved, ...siblings };
+  return mergeRefSiblings(resolved, siblings, source, label);
 }
 
 function convertProperty(
@@ -349,6 +439,19 @@ function convertProperty(
       if (bound === "minimum") min = value;
       else max = value;
     }
+  } else if (type === "enum") {
+    // The numeric members of an enum are numbers too, so the bounds apply to
+    // them; members that violate them are dropped below and the field itself
+    // keeps no bound (parseSchema rejects min/max on an enum field).
+    for (const bound of ["minimum", "maximum"] as const) {
+      const value = property[bound];
+      if (value === undefined) continue;
+      if (typeof value !== "number" || !Number.isFinite(value)) {
+        fail(source, `${label}: "${bound}" must be a finite number`);
+      }
+      if (bound === "minimum") min = value;
+      else max = value;
+    }
   }
   let minLength: number | undefined;
   let maxLength: number | undefined;
@@ -365,27 +468,35 @@ function convertProperty(
   }
 
   // A string keyword applies only to string instances. For an enum, drop the
-  // string members it rejects (1 is a number, so it is kept: the env value
-  // "1" is the only way to set it) and keep the keywords off the field - the
-  // enum itself then encodes them, and a kept number member must not be
-  // rejected by a minLength that only applied to the string member "1".
+  // members the keywords reject - string keywords from string members, numeric
+  // bounds from number members - and keep the keywords off the field: the enum
+  // itself then encodes them, and a kept member of another type must not be
+  // rejected by a keyword that only applied to one member.
   let values = enumValues?.values;
   if (type === "enum" && values !== undefined) {
     // The pattern was compiled above.
     const regex = pattern !== undefined ? new RegExp(pattern) : undefined;
     values = values.filter((value) => {
-      // A value that also came from a number or boolean member is settable
-      // as-is: string keywords never applied to that member.
-      if (enumValues!.scalarMembers.has(value)) return true;
-      if (!enumValues!.stringMembers.has(value)) return true;
+      // A value is settable when at least one member that stringifies to it
+      // survives the keywords that apply to that member's type.
+      if (enumValues!.numberMembers.has(value)) {
+        const number = Number(value);
+        if ((min === undefined || number >= min) && (max === undefined || number <= max)) {
+          return true;
+        }
+      }
+      if (enumValues!.booleanMembers.has(value)) return true;
+      if (!enumValues!.stringMembers.has(value)) return false;
       if (minLength !== undefined && characterLength(value) < minLength) return false;
       if (maxLength !== undefined && characterLength(value) > maxLength) return false;
       return regex === undefined || regex.test(value);
     });
-    if (values.length === 0) fail(source, `${label}: no enum member satisfies the string keywords`);
+    if (values.length === 0) fail(source, `${label}: no enum member satisfies the keywords`);
     pattern = undefined;
     minLength = undefined;
     maxLength = undefined;
+    min = undefined;
+    max = undefined;
   }
 
   return {
