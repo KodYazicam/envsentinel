@@ -5,6 +5,40 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.5] - 2026-12-20
+
+Three correctness fixes: a secret is no longer echoed as a variable name, JSON
+Schema import keeps numeric enum bounds and `$ref` siblings, and a workspace
+output path must stay inside its package. No new commands or flags.
+
+Related: [#266](https://github.com/KodYazicam/envsentinel/pull/266),
+[#267](https://github.com/KodYazicam/envsentinel/pull/267),
+[#269](https://github.com/KodYazicam/envsentinel/pull/269).
+
+### Fixed
+
+- `scan` no longer reports a variable name that is itself a secret. A map keyed
+  by a token (`{"sk-...": "v"}`) made every output format echo it - the human
+  report, `--json`, `--github`, SARIF, `doctor --scan`, the MCP tool - and
+  `--write-baseline` persisted it. A key is kept only when no provider pattern
+  matches it and no segment of it looks random.
+  ([#267](https://github.com/KodYazicam/envsentinel/pull/267), closes
+  [#264](https://github.com/KodYazicam/envsentinel/issues/264))
+- JSON Schema import applies `minimum` / `maximum` to the numeric members of an
+  `enum` instead of dropping the bounds when `enum` is present.
+  ([#266](https://github.com/KodYazicam/envsentinel/pull/266), closes
+  [#263](https://github.com/KodYazicam/envsentinel/issues/263))
+- JSON Schema import merges a root `$ref` with its sibling `properties` and
+  `required` (and rejects a property both define differently) instead of
+  losing the target's fields.
+  ([#266](https://github.com/KodYazicam/envsentinel/pull/266), closes
+  [#265](https://github.com/KodYazicam/envsentinel/issues/265))
+- `example` / `types --workspace` refuse an `-o` path that is absolute or leaves
+  the package: a shared path was written once per package and only the last
+  one survived.
+  ([#269](https://github.com/KodYazicam/envsentinel/pull/269), closes
+  [#268](https://github.com/KodYazicam/envsentinel/issues/268))
+
 ## [1.18.4] - 2026-12-20
 
 A sampler fix: a repeat's shortest count no longer uses up the whole sample
