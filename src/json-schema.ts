@@ -315,6 +315,15 @@ function convertProperty(
     if (typeof property.pattern !== "string") {
       fail(source, `${label}: "pattern" must be a string`);
     }
+    // Validate it here, whatever the type: an enum field consumes the pattern
+    // into its values and clears it below, so a broken expression would
+    // otherwise disappear there while the same pattern on a string field is
+    // a clear error.
+    try {
+      new RegExp(property.pattern);
+    } catch (error) {
+      fail(source, `${label}: invalid "pattern" (${(error as Error).message})`);
+    }
     if (type === "string" || type === "url" || type === "email" || type === "enum") {
       pattern = property.pattern;
     }
@@ -361,14 +370,8 @@ function convertProperty(
   // rejected by a minLength that only applied to the string member "1".
   let values = enumValues?.values;
   if (type === "enum" && values !== undefined) {
-    let regex: RegExp | undefined;
-    if (pattern !== undefined) {
-      try {
-        regex = new RegExp(pattern);
-      } catch {
-        regex = undefined;
-      }
-    }
+    // The pattern was compiled above.
+    const regex = pattern !== undefined ? new RegExp(pattern) : undefined;
     values = values.filter((value) => {
       // A value that also came from a number or boolean member is settable
       // as-is: string keywords never applied to that member.

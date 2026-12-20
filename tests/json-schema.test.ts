@@ -339,6 +339,20 @@ describe("standard JSON Schema import", () => {
     ).toThrow(/"pattern" must be a string/);
   });
 
+  it("rejects an invalid pattern whatever the property type", () => {
+    // An enum field consumes its pattern into the values, but a broken one is
+    // still a schema error: it must not disappear only because the field is enum.
+    for (const property of [
+      { type: "string", pattern: "(" },
+      { type: "string", enum: ["a"], pattern: "(" },
+      { type: "integer", enum: [1], pattern: "(" },
+    ]) {
+      expect(() =>
+        parseSchema({ type: "object", properties: { A: property } }),
+      ).toThrow(/invalid "pattern"/);
+    }
+  });
+
   it("resolves local $ref pointers from $defs and definitions", () => {
     const schema = parseSchema({
       $schema: draft,
