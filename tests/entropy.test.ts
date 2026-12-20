@@ -174,6 +174,26 @@ describe("entropy heuristic", () => {
     expect(scanText("config.json", `{"x-api-key": "${token}"}\n`)[0]?.key).toBe("x-api-key");
   });
 
+  it("never echoes a key that is itself a secret", () => {
+    const token = ["sk-", RANDOM].join("");
+    // A map keyed by a token: the key is context, and echoing it would print
+    // the secret in every output format (and persist it in a baseline).
+    expect(scanText("leak.json", `{"${token}": "v"}\n`)[0]).toMatchObject({
+      kind: "openai-key",
+    });
+    expect(scanText("leak.json", `{"${token}": "v"}\n`)[0]?.key).toBeUndefined();
+    expect(scanText("leak.yaml", `${token}: v\n`)[0]?.key).toBeUndefined();
+    // A key that embeds a random-looking token no provider pattern matches at
+    // that position is dropped by the entropy guard too.
+    expect(scanText("leak.env", `MY_${token}=${token}\n`)[0]?.key).toBeUndefined();
+    // The plain key next to a URL password is still attributed.
+    expect(
+      scanText("app.yaml", `database_url: postgres://admin:${URL_PASSWORD}@db:5432/app\n`, {
+        entropy: true,
+      })[0],
+    ).toMatchObject({ kind: "url-credentials", key: "database_url" });
+  });
+
   it("recognizes credential words between any separator", () => {
     expect(looksLikeSecretKey("spring.datasource.password")).toBe(true);
     expect(looksLikeSecretKey("x-api-key")).toBe(true);

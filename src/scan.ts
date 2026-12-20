@@ -490,6 +490,23 @@ export function looksHighEntropy(value: string): boolean {
   return shannonEntropy(value) >= ENTROPY_THRESHOLD;
 }
 
+/**
+ * The variable name to report, or undefined when the key could itself be a
+ * credential. A structured key is arbitrary file text (`{"sk-...": "v"}`,
+ * `sk-...: v`), so echoing it verbatim would put a secret in every output
+ * format and in a written baseline. A key is kept only when no provider
+ * pattern matches it and no segment of it looks like a random token.
+ */
+function attributableKey(key: string): string | undefined {
+  if (key === "") return undefined;
+  for (const { regex } of SECRET_VALUE) {
+    regex.lastIndex = 0;
+    if (regex.test(key)) return undefined;
+  }
+  if (key.split(/[^A-Za-z0-9]+/).some((segment) => looksHighEntropy(segment))) return undefined;
+  return key;
+}
+
 export function shouldScanFile(file: string): boolean {
   return !SKIP_SCAN.test(file.replaceAll("\\", "/"));
 }
@@ -572,8 +589,18 @@ export function scanTextWithFingerprints(
     const pairs = assignmentPairs(line);
     // With several assignments on one line (a JSON object) the variable that
     // owns a matched token cannot be told apart, so the key is only attributed
-    // when the line has exactly one.
-    const key = pairs.length === 1 ? pairs[0].key : undefined;
+    // when the line has exactly one. It is resolved lazily and only for a line
+    // that produced a finding: deciding whether a key is safe to echo costs
+    // another pass over every provider pattern, and most lines are clean.
+    let key: string | undefined;
+    let keyResolved = false;
+    const leakKey = (): string | undefined => {
+      if (!keyResolved) {
+        keyResolved = true;
+        key = pairs.length === 1 ? attributableKey(pairs[0].key) : undefined;
+      }
+      return key;
+    };
     let known = false;
     for (const { kind, regex } of SECRET_VALUE) {
       regex.lastIndex = 0;
@@ -583,7 +610,7 @@ export function scanTextWithFingerprints(
           file,
           line: i + 1,
           kind,
-          key,
+          key: leakKey(),
           fingerprint:
             kind === "private-key"
               ? privateKeyFingerprint(lines, i, (keyState ??= pemFingerprints(lines)))
@@ -606,7 +633,7 @@ export function scanTextWithFingerprints(
           file,
           line: i + 1,
           kind: urlPair ? "url-credentials" : "high-entropy-string",
-          key: guess.key,
+          key: attributableKey(guess.key),
           fingerprint: lineFingerprint(line),
         });
       }
