@@ -5,6 +5,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.2] - 2026-12-20
+
+A correctness patch for length bounds: `minLength` / `maxLength` count
+characters (Unicode code points), not UTF-16 code units. No new commands or
+flags.
+
+Related: [#258](https://github.com/KodYazicam/envsentinel/pull/258).
+
+### Fixed
+
+- A value with an astral character (an emoji) no longer passes a `minLength`
+  it does not reach or fails a `maxLength` it satisfies: length bounds count
+  characters, as JSON Schema defines string length, in validation, the JSON
+  Schema enum filter, and example generation.
+  ([#258](https://github.com/KodYazicam/envsentinel/pull/258), closes
+  [#257](https://github.com/KodYazicam/envsentinel/issues/257))
+
 ## [1.18.1] - 2026-12-20
 
 A consistency patch for JSON Schema import: an invalid `pattern` is an error
