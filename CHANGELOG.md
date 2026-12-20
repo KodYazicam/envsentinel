@@ -5,6 +5,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.4] - 2026-12-20
+
+A sampler fix: a repeat's shortest count no longer uses up the whole sample
+budget. No new commands or flags.
+
+Related: [#262](https://github.com/KodYazicam/envsentinel/pull/262).
+
+### Fixed
+
+- `example` can generate a value that needs a longer repetition when the
+  shortest one alone fills the sampler limit: the limit is shared across
+  repeat counts, and each count tries the child samples closest to
+  `minLength / count` first.
+  ([#262](https://github.com/KodYazicam/envsentinel/pull/262), closes
+  [#261](https://github.com/KodYazicam/envsentinel/issues/261))
+
 ## [1.18.3] - 2026-12-20
 
 A correctness patch for generated examples: the pattern sampler no longer
