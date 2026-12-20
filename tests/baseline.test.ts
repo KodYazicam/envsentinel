@@ -1,4 +1,5 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -155,6 +156,23 @@ describe("applyBaseline", () => {
     const before = scanTextWithFingerprints("keys.pem", `${header}\nBODY\n${end}\n`);
     const after = scanTextWithFingerprints("keys.pem", `# header\n${header}\nBODY\n${end}\n`);
     expect(applyBaseline(after, baselineFromLeaks(before)).suppressed).toBe(1);
+  });
+
+  it("bounds PEM block hashing on a crafted file", () => {
+    const header = ["-----BEGIN", "RSA PRIVATE KEY-----"].join(" ");
+    const end = ["-----END", "RSA PRIVATE KEY-----"].join(" ");
+    const body = "A".repeat(1024);
+    const filler = Array.from({ length: 5000 }, () => body);
+    // Two headers share one END: the first block spans ~10 MB and is over the
+    // hash budget, so its header falls back to the line fingerprint instead of
+    // hashing the same long suffix again (quadratic work on untrusted input).
+    const source = [header, ...filler, header, ...filler, end].join("\n");
+    const leaks = scanTextWithFingerprints("keys.pem", source);
+    expect(leaks).toHaveLength(2);
+    const lineHash = createHash("sha256").update(header).digest("hex");
+    expect(leaks[0].fingerprint).toBe(lineHash);
+    // The second block (~5 MB) still fits: it keeps its whole-block hash.
+    expect(leaks[1].fingerprint).not.toBe(lineHash);
   });
 });
 
