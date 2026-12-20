@@ -62,6 +62,29 @@ describe("envsentinel mcp tools", () => {
     expect(result.issues.some((issue) => issue.key === "DATABASE_URL")).toBe(true);
   });
 
+  it("attributes an issue to its assignment line like the CLI", () => {
+    const root = mkdtempSync(join(tmpdir(), "envsentinel-mcp-line-"));
+    writeFileSync(
+      join(root, "env.schema.json"),
+      JSON.stringify({ fields: { PORT: { type: "number" } } }),
+    );
+    writeFileSync(join(root, ".env"), "PORT=not-a-number\n");
+    expect(validateEnvironment({ root }).issues).toEqual([
+      { key: "PORT", message: "not a number", severity: "error", line: 1 },
+    ]);
+
+    // A repeated key reports the last assignment, exactly like `check`.
+    writeFileSync(join(root, ".env"), "PORT=1\nPORT=2\n");
+    expect(validateEnvironment({ root }).issues).toEqual([
+      {
+        key: "PORT",
+        message: "duplicate assignment (2 occurrences; the last one wins)",
+        severity: "warning",
+        line: 2,
+      },
+    ]);
+  });
+
   it("scans a repository and skips the example file", () => {
     const root = fixture();
     const result = scanSecrets({ root });
