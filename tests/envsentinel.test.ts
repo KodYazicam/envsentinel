@@ -276,6 +276,19 @@ describe("codegen", () => {
     expect(envInterface).toContain("EMPTY?: string");
   });
 
+  it("generates an example for an astral class that survives the file", () => {
+    // Regression: a class holding an astral character used to be sampled as
+    // its two UTF-16 halves. The example was accepted, but writing it encoded
+    // the lone surrogate as U+FFFD, so check then rejected the file and
+    // example --check stayed stale forever.
+    const schema = parseSchema({
+      fields: { K: { type: "string", pattern: "b[😀]", minLength: 4, maxLength: 4 } },
+    });
+    const example = exampleFromSchema(schema);
+    expect(Buffer.from(example, "utf8").toString("utf8")).toBe(example);
+    expect(validateEnv(parseEnv(example), schema).issues).toEqual([]);
+  });
+
   it("uses provider-aware url placeholders", () => {
     const example = exampleFromSchema({
       fields: {
@@ -781,7 +794,7 @@ describe("constraint fields", () => {
       // unanchored on one side: padding still satisfies the real regex.
       { URL_PREFIX: { type: "string", pattern: "^https?://", minLength: 9 } },
       { SUFFIX: { type: "string", pattern: "abc$", minLength: 5 } },
-      { EMOJI: { type: "string", pattern: "^😀+$", minLength: 3 } },
+      { EMOJI: { type: "string", pattern: "^😀+$", minLength: 1 } },
     ];
     for (const fields of cases) {
       const parsed = parseSchema({ fields });
@@ -797,6 +810,10 @@ describe("constraint fields", () => {
       { EMAIL: { type: "email", maxLength: 4 } },
       { MODE: { type: "enum", values: ["a"], pattern: "^b" } },
       { CODE: { type: "string", pattern: "^a$", minLength: 2 } },
+      // In code-unit regexp terms ^😀+$ is one high surrogate followed by low
+      // ones: every 3-character match is unpaired and cannot be written as
+      // UTF-8, so no usable placeholder exists.
+      { EMOJI: { type: "string", pattern: "^😀+$", minLength: 3 } },
       { PORT: { type: "number", pattern: "^[a-z]+$" } },
       { FLAG: { type: "boolean", pattern: "^[A-Z]{3}$" } },
     ];

@@ -151,8 +151,20 @@ class Parser {
     if (char === "\\") return this.escape();
     if (char === "*" || char === "+" || char === "?") throw new UnsupportedPattern();
     if (char === ")") throw new UnsupportedPattern();
-    this.pos += 1;
-    return charNode(char);
+    return charNode(this.literal());
+  }
+
+  /**
+   * The next literal as a whole code point. Reading one UTF-16 code unit at a
+   * time would split an astral character into two lone surrogates, and a
+   * sample containing one cannot survive being written as UTF-8.
+   */
+  private literal(): string {
+    const code = this.source.codePointAt(this.pos);
+    if (code === undefined) throw new UnsupportedPattern();
+    const char = String.fromCodePoint(code);
+    this.pos += char.length;
+    return char;
   }
 
   private group(): RegexNode {
@@ -320,8 +332,8 @@ class Parser {
   private classChar(): string {
     const char = this.peek();
     if (char === undefined) throw new UnsupportedPattern();
+    if (char !== "\\") return this.literal();
     this.pos += 1;
-    if (char !== "\\") return char;
     const escaped = this.peek();
     if (escaped === undefined) throw new UnsupportedPattern();
     this.pos += 1;
@@ -403,6 +415,26 @@ function addUnique(target: string[], value: string, options: GenerateOptions): v
 }
 
 /**
+ * Whether the string has no unpaired surrogate, i.e. it survives a UTF-8
+ * round-trip unchanged. A sample that does not would be written as U+FFFD and
+ * could never match its own pattern again, so it is not a usable sample even
+ * when the real RegExp (which works on code units) accepts it.
+ */
+function isWellFormed(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = value.charCodeAt(i + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return false;
+      i += 1;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
  * A generated sample shorter than the caller's minimum, plus padded variants.
  * The generator only produces strings that match the whole parsed structure,
  * but the real pattern is often unanchored: `^https?://` accepts any longer
@@ -415,7 +447,9 @@ function paddedSamples(value: string, minLength: number): string[] {
   const length = characterLength(value);
   if (length >= minLength) return [value];
   const needed = minLength - length;
-  const last = value.slice(-1);
+  // The last code point, not the last code unit: padding with half of an
+  // astral character would produce a lone surrogate.
+  const last = [...value].at(-1) ?? "";
   // `x` is the neutral filler; the last character is tried next because a
   // class-restricted tail (`[0-9]+`) is usually extended by itself.
   const paddings = ["x", last, "0", "a", " "].filter((pad) => pad !== "");
@@ -592,7 +626,7 @@ export function patternSamples(pattern: string, options: PatternSampleOptions = 
       for (const candidate of paddedSamples(value, minLength)) {
         const length = characterLength(candidate);
         if (length < minLength || length > cap) continue;
-        if (!regex.test(candidate) || seen.has(candidate)) continue;
+        if (!isWellFormed(candidate) || !regex.test(candidate) || seen.has(candidate)) continue;
         seen.add(candidate);
         samples.push(candidate);
         if (samples.length >= limit) break;
