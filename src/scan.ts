@@ -43,21 +43,50 @@ function nextPrivateKeyEnds(lines: string[]): number[] {
 }
 
 /**
+ * Characters hashed for PEM block fingerprints in one scan. Hashing each block
+ * whole keeps a baseline stable when a key moves or its body is edited, but a
+ * crafted file (many BEGIN headers before one END) would hash the same long
+ * suffix once per header - quadratic work on attacker-controlled input. The
+ * budget bounds that: once it is spent, later headers fall back to the line
+ * fingerprint, exactly like an unterminated block.
+ */
+const MAX_PEM_FINGERPRINT_CHARS = 8 * 1024 * 1024;
+
+interface PemFingerprints {
+  /** First END line at or after each line (see nextPrivateKeyEnds). */
+  ends: number[];
+  /** offsets[i] is the joined length of lines[0..i-1] plus one separator per line. */
+  offsets: number[];
+  /** Characters still allowed to be hashed. */
+  budget: number;
+}
+
+function pemFingerprints(lines: string[]): PemFingerprints {
+  const offsets = new Array<number>(lines.length + 1).fill(0);
+  for (let i = 0; i < lines.length; i += 1) offsets[i + 1] = offsets[i] + lines[i].length + 1;
+  return { ends: nextPrivateKeyEnds(lines), offsets, budget: MAX_PEM_FINGERPRINT_CHARS };
+}
+
+/**
  * Fingerprint of a PEM private key: the BEGIN header alone is identical for
  * every key of a type, so a baseline built from it would suppress a rotated or
  * newly added key forever. The whole block is hashed instead, however long it
  * is. An unterminated block (or one that begins and ends on the same line)
- * falls back to the line.
+ * falls back to the line, and so does a block that does not fit in the scan's
+ * remaining hash budget.
  */
-function privateKeyFingerprint(lines: string[], start: number, ends: number[]): string {
+function privateKeyFingerprint(lines: string[], start: number, state: PemFingerprints): string {
   // A block that begins and ends on the same line is complete on that line:
   // the next END belongs to another key, so hashing up to it would tie this
   // fingerprint to unrelated content and re-report the key when that changes.
-  const end = ends[start] === start ? start : ends[start + 1];
-  if (end !== undefined && end !== -1) {
-    return createHash("sha256").update(lines.slice(start, end + 1).join("\n")).digest("hex");
-  }
-  return lineFingerprint(lines[start]);
+  const end = state.ends[start] === start ? start : state.ends[start + 1];
+  if (end === undefined || end === -1) return lineFingerprint(lines[start]);
+  // The joined length of lines[start..end]: the offsets also count one
+  // separator per line, and there is one separator fewer than lines.
+  const length = state.offsets[end + 1] - state.offsets[start] - 1;
+  if (length > state.budget) return lineFingerprint(lines[start]);
+  state.budget -= length;
+  return createHash("sha256").update(lines.slice(start, end + 1).join("\n")).digest("hex");
 }
 
 const SECRET_VALUE = [
@@ -487,7 +516,7 @@ export function scanTextWithFingerprints(
   if (lines.some((line) => ignoreDirective(line) === "file")) return [];
   const leaks: FingerprintedLeak[] = [];
   let ignoreNext = false;
-  let keyEnds: number[] | undefined;
+  let keyState: PemFingerprints | undefined;
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     const directive = ignoreDirective(line);
@@ -518,7 +547,7 @@ export function scanTextWithFingerprints(
           key,
           fingerprint:
             kind === "private-key"
-              ? privateKeyFingerprint(lines, i, (keyEnds ??= nextPrivateKeyEnds(lines)))
+              ? privateKeyFingerprint(lines, i, (keyState ??= pemFingerprints(lines)))
               : lineFingerprint(line),
         });
       }
