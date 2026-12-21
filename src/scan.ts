@@ -496,19 +496,41 @@ export function looksHighEntropy(value: string): boolean {
 }
 
 /**
+ * Characters re-read from separator boundaries when a key embeds a token. A
+ * token can contain the same characters that split a key (`PREFIX_xoxb-..._END`
+ * has a `-` inside the token), so the suffixes are what a provider pattern has
+ * to see. A crafted key would make this quadratic; an exhausted budget drops
+ * the key instead of echoing a possible secret.
+ */
+const KEY_SUFFIX_BUDGET = 16 * 1024;
+
+/**
  * The variable name to report, or undefined when the key could itself be a
  * credential. A structured key is arbitrary file text (`{"sk-...": "v"}`,
  * `sk-...: v`), so echoing it verbatim would put a secret in every output
  * format and in a written baseline. A key is kept only when no provider
- * pattern matches it and no segment of it looks like a random token.
+ * pattern matches it, no segment of it looks like a random token, and no
+ * separator-delimited suffix of it matches a provider pattern.
  */
 function attributableKey(key: string): string | undefined {
   if (key === "") return undefined;
   const segments = key.split(/[^A-Za-z0-9]+/).filter((segment) => segment !== "");
+  // Every suffix that starts at a segment boundary: the token may be split by
+  // its own separators, and a slice of it alone does not match the pattern.
+  const suffixes: string[] = [];
+  let budget = KEY_SUFFIX_BUDGET;
+  const separator = /[^A-Za-z0-9]+/g;
+  for (let match = separator.exec(key); match !== null; match = separator.exec(key)) {
+    const suffix = key.slice(match.index + match[0].length);
+    if (suffix === "") continue;
+    if (suffix.length > budget) return undefined;
+    budget -= suffix.length;
+    suffixes.push(suffix);
+  }
   for (const { regex } of SECRET_VALUE) {
     // The segments too: `MY_AKIA...` has a `\b` before the token only when it
     // is read on its own, not glued to the prefix.
-    for (const candidate of [key, ...segments]) {
+    for (const candidate of [key, ...segments, ...suffixes]) {
       regex.lastIndex = 0;
       if (regex.test(candidate)) return undefined;
     }
