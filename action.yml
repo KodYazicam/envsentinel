@@ -109,7 +109,6 @@ runs:
         if [ -n "$BASELINE" ]; then extra+=(--baseline "$BASELINE"); fi
         if [ "$ANNOTATIONS" = "true" ]; then extra+=(--github); fi
         if [ "$ENTROPY" = "true" ]; then extra+=(--entropy); fi
-        if [ -n "$HISTORY_DEPTH" ]; then extra+=(--depth "$HISTORY_DEPTH"); fi
         # --since and --history take no scan target; the whole tree is the default otherwise.
         target=(.)
         if [ -n "$SINCE" ]; then
@@ -119,5 +118,9 @@ runs:
         if [ "$HISTORY" = "true" ]; then
           target=()
           extra+=(--history)
+          # --depth is only valid with --history; passing it alone fails the scan.
+          if [ -n "$HISTORY_DEPTH" ]; then extra+=(--depth "$HISTORY_DEPTH"); fi
+        elif [ -n "$HISTORY_DEPTH" ]; then
+          echo "::warning::history-depth is ignored because history is false"
         fi
         node "${GITHUB_ACTION_PATH}/dist/cli.js" scan "${target[@]}" "${extra[@]}"
