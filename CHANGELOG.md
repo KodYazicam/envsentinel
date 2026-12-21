@@ -5,6 +5,28 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.8] - 2026-12-21
+
+Two fixes to schema metadata that could never survive a UTF-8 round trip: an
+enum value or default with an unpaired surrogate is now a schema error, and a
+comment is written with U+FFFD instead. No new commands or flags.
+
+Related: [#282](https://github.com/KodYazicam/envsentinel/pull/282).
+
+### Fixed
+
+- An enum `values[i]` or a `default` containing an unpaired surrogate is a
+  schema error: it cannot be written to a UTF-8 env file (it becomes U+FFFD),
+  so the example generated from it was rejected by `check` after reading it
+  back, and `example --check` never matched.
+  ([#282](https://github.com/KodYazicam/envsentinel/pull/282), closes
+  [#281](https://github.com/KodYazicam/envsentinel/issues/281))
+- Generated comment text (a field description or the schema name) writes an
+  unpaired surrogate as U+FFFD, the character that lands on disk, so
+  `example --check` and `types --check` no longer stay stale forever.
+  ([#282](https://github.com/KodYazicam/envsentinel/pull/282), closes
+  [#281](https://github.com/KodYazicam/envsentinel/issues/281))
+
 ## [1.18.7] - 2026-12-21
 
 Four fixes to the git-backed scan modes and the generated-output guard: the
