@@ -5,6 +5,39 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.7] - 2026-12-21
+
+Four fixes to the git-backed scan modes and the generated-output guard: the
+built-in skip list now applies to paths reported by git, a typechange from a
+symlink to a regular file is scanned, a symlinked cwd no longer breaks ignore
+and exclude matching, and an output symlink chain that cannot be resolved is
+refused. No new commands or flags.
+
+Related: [#280](https://github.com/KodYazicam/envsentinel/pull/280).
+
+### Fixed
+
+- `scan --staged`, `scan --since` and `scan --history` apply the built-in skip
+  list to paths reported by git, so a file under `node_modules`, `dist` or
+  another skipped directory is in scope exactly when `scan .` would read it.
+  ([#280](https://github.com/KodYazicam/envsentinel/pull/280), closes
+  [#276](https://github.com/KodYazicam/envsentinel/issues/276))
+- `scan --staged` and `scan --since` keep typechanged paths (`ACMRT`): a
+  symlink replaced by a regular file adds content that has to be scanned.
+  ([#280](https://github.com/KodYazicam/envsentinel/pull/280), closes
+  [#277](https://github.com/KodYazicam/envsentinel/issues/277))
+- `scan --since` reports paths in the caller's spelling (git's
+  `--show-prefix`), so `.envsentinelignore` and `--exclude` still match when
+  the cwd is a symlink.
+  ([#280](https://github.com/KodYazicam/envsentinel/pull/280), closes
+  [#278](https://github.com/KodYazicam/envsentinel/issues/278))
+- A generated output path whose symlink chain is longer than the resolver cap
+  is refused instead of being written through unresolved: the chain could
+  otherwise land on an env file or a hardlinked file that the guard never
+  saw.
+  ([#280](https://github.com/KodYazicam/envsentinel/pull/280), closes
+  [#279](https://github.com/KodYazicam/envsentinel/issues/279))
+
 ## [1.18.6] - 2026-12-20
 
 Five fixes from a full audit: a multi-line quoted value keeps its trailing
