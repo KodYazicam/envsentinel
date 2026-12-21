@@ -145,11 +145,17 @@ function checkValidation(entries: EnvEntry[], schema: EnvSchema | undefined): Do
   };
 }
 
-function checkGit(cwd: string, envName: string): DoctorCheck {
+function checkGit(cwd: string, envName: string, present: boolean): DoctorCheck | undefined {
   const id = "git";
   const state = gitFileState(cwd, envName);
-  if (!state) return { id, status: "skipped", message: "not a git repository" };
+  if (!state) {
+    // A missing file has nothing to report outside a repository; a present one
+    // still gets the explicit skip line.
+    return present ? { id, status: "skipped", message: "not a git repository" } : undefined;
+  }
   if (state.tracked) {
+    // Checked even when the file is gone from the working tree: it is still in
+    // the index and in the history, which is exactly what has to be reported.
     return {
       id,
       status: "error",
@@ -160,6 +166,9 @@ function checkGit(cwd: string, envName: string): DoctorCheck {
       ],
     };
   }
+  // "Not ignored" is only a problem for a file that exists: no noise for one
+  // that is simply missing.
+  if (!present) return undefined;
   if (!state.ignored) {
     return {
       id,
@@ -260,7 +269,10 @@ export function runDoctor(cwd: string, options: DoctorOptions = {}): DoctorRepor
       : checkValidation(entries, schema),
   );
 
-  if (entries !== undefined && isGitCheckedEnv(envName)) checks.push(checkGit(cwd, envName));
+  if (isGitCheckedEnv(envName)) {
+    const gitCheck = checkGit(cwd, envName, entries !== undefined);
+    if (gitCheck) checks.push(gitCheck);
+  }
 
   if (schema) {
     // A schema whose constraints no placeholder can satisfy is reported like
