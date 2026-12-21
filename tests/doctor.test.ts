@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -441,6 +441,21 @@ describe.skipIf(!gitAvailable)("doctor git hygiene", () => {
     const ignored = check(runDoctor(dir), "git");
     expect(ignored?.status).toBe("ok");
     expect(ignored?.message).toBe(".env is ignored by git");
+  });
+
+  it("still reports a tracked env file that was deleted from the working tree", () => {
+    const dir = gitRepo();
+    writeEnvProject(dir);
+    execFileSync("git", ["add", "--", ".env"], { cwd: dir });
+    execFileSync("git", ["commit", "-qm", "track .env"], { cwd: dir });
+    rmSync(join(dir, ".env"));
+
+    const report = runDoctor(dir);
+    // The file is gone, but the values are still in the index and the history.
+    expect(check(report, "env")?.status).toBe("warn");
+    expect(check(report, "git")?.status).toBe("error");
+    expect(check(report, "git")?.message).toBe(".env is tracked by git");
+    expect(report.ok).toBe(false);
   });
 
   it("checks the env file relative to the repository root from a subdirectory", () => {
