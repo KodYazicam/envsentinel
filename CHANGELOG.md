@@ -5,6 +5,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.9] - 2026-12-21
+
+One fix to `doctor`: a tracked env file that was deleted from the working tree
+is still reported. No new commands or flags.
+
+Related: [#284](https://github.com/KodYazicam/envsentinel/pull/284).
+
+### Fixed
+
+- `doctor` still runs its git-hygiene check when the env file is missing from
+  disk: a `.env` that is tracked by git but deleted from the working tree is
+  reported as tracked instead of being reduced to a "missing `.env`" warning,
+  because its values are still in the index and the history. A missing file
+  that is not tracked adds no output, so a project without the file stays
+  quiet. ([#284](https://github.com/KodYazicam/envsentinel/pull/284), closes
+  [#283](https://github.com/KodYazicam/envsentinel/issues/283))
+
 ## [1.18.8] - 2026-12-21
 
 Two fixes to schema metadata that could never survive a UTF-8 round trip: an
