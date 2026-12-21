@@ -5,6 +5,24 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.11] - 2026-12-21
+
+One fix to `scan`: a key that embeds a provider token split by separators is no
+longer echoed in the report. No new commands or flags.
+
+Related: [#290](https://github.com/KodYazicam/envsentinel/pull/290).
+
+### Fixed
+
+- A key that embeds a provider token split by its own separators is not echoed:
+  `attributableKey` now re-reads every suffix that starts at a separator
+  boundary (bounded by a character budget), so `PREFIX_xoxb-..._END` is dropped
+  instead of being printed by every output format and persisted in a written
+  baseline. Each slice of the token was letters-only or digits-only, so the
+  segment guard alone kept the key.
+  ([#290](https://github.com/KodYazicam/envsentinel/pull/290), closes
+  [#289](https://github.com/KodYazicam/envsentinel/issues/289))
+
 ## [1.18.10] - 2026-12-21
 
 One fix to the composite action: `history-depth` is only passed to `scan`
