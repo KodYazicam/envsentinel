@@ -207,6 +207,16 @@ describe("entropy heuristic", () => {
     ).toBe("MY_LONG_TOKEN_NAME_FOR_THE_DATABASE");
   });
 
+  it("never echoes a key whose embedded token is split by its own separators", () => {
+    // The slices are letters-only or digits-only, so none of them looks like a
+    // random token on its own and the entropy guard keeps the key; the
+    // re-joined token still matches the provider pattern.
+    const token = ["xoxb", "123456789012", "123456789012", "AbCdEfGhIjKlMnOpQrStUvWx"].join("-");
+    const leak = scanText("leak.env", `PREFIX_${token}_END=${token}\n`)[0];
+    expect(leak).toMatchObject({ kind: "slack-token" });
+    expect(leak?.key).toBeUndefined();
+  });
+
   it("recognizes credential words between any separator", () => {
     expect(looksLikeSecretKey("spring.datasource.password")).toBe(true);
     expect(looksLikeSecretKey("x-api-key")).toBe(true);
