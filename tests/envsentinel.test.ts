@@ -300,6 +300,20 @@ describe("codegen", () => {
     expect(validateEnv(parseEnv(example), schema).issues).toEqual([]);
   });
 
+  it("sanitizes an unpaired surrogate in a comment instead of writing a stale file", () => {
+    // Same round trip as above, for metadata that is only a comment: the
+    // written file holds U+FFFD, so the generated text has to hold it too or
+    // example --check never matches again.
+    const schema = parseSchema({
+      fields: { K: { type: "string", description: "note \uD800 end" } },
+    });
+    const example = exampleFromSchema(schema);
+    expect(example).toContain("# note \uFFFD end");
+    expect(Buffer.from(example, "utf8").toString("utf8")).toBe(example);
+    const types = typesFromSchema(schema);
+    expect(Buffer.from(types, "utf8").toString("utf8")).toBe(types);
+  });
+
   it("uses provider-aware url placeholders", () => {
     const example = exampleFromSchema({
       fields: {

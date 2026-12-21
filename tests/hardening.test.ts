@@ -237,6 +237,8 @@ describe("parseSchema metadata validation", () => {
     ["non-array values", { fields: { X: { type: "enum", values: "a" } } }, /field X: "values" must be an array of strings/],
     ["non-string enum value", { fields: { X: { type: "enum", values: [1] } } }, /field X: "values" must be an array of strings/],
     ["duplicate enum values", { fields: { X: { type: "enum", values: ["a", "a"] } } }, /field X \(enum\) has duplicate "values"/],
+    ["enum value with an unpaired surrogate", { fields: { X: { type: "enum", values: ["a", "\uD800"] } } }, /field X: "values\[1\]" contains an unpaired surrogate/],
+    ["default with an unpaired surrogate", { fields: { X: { type: "string", default: "\uDC00" } } }, /field X: "default" contains an unpaired surrogate/],
     ["values on a non-enum", { fields: { X: { type: "string", values: ["a"] } } }, /field X: "values" is only allowed for enum fields/],
     ["unknown field property", { fields: { X: { type: "string", requird: false } } }, /field X: unknown property "requird"/],
     ["invalid number default", { fields: { X: { type: "number", default: "abc" } } }, /field X: invalid default \(not a number\)/],

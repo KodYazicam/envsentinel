@@ -1,5 +1,5 @@
 import { convertJsonSchema, isJsonSchema } from "./json-schema.js";
-import { formatEnvValue, ownValue, characterLength } from "./parse.js";
+import { formatEnvValue, ownValue, characterLength, isWellFormedString, toWellFormedString } from "./parse.js";
 import { patternSamples } from "./pattern.js";
 
 export type EnvType = "string" | "number" | "boolean" | "url" | "email" | "enum" | "json";
@@ -188,6 +188,16 @@ export function parseSchema(raw: unknown, source = "schema"): EnvSchema {
       if (new Set(values).size !== values.length) {
         throw new Error(`${label} (enum) has duplicate "values"`);
       }
+      // A lone surrogate cannot be written to a UTF-8 env file: it becomes
+      // U+FFFD, so the member could never be assigned and the example would
+      // not validate against the schema it was generated from.
+      values.forEach((value, index) => {
+        if (!isWellFormedString(value)) {
+          throw new Error(
+            `${label}: "values[${index}]" contains an unpaired surrogate, which cannot be written to a UTF-8 env file`,
+          );
+        }
+      });
     } else if (values !== undefined) {
       throw new Error(`${label}: "values" is only allowed for enum fields`);
     }
@@ -206,6 +216,13 @@ export function parseSchema(raw: unknown, source = "schema"): EnvSchema {
       maxLength: field.maxLength as number | undefined,
     };
     if (parsed.default !== undefined) {
+      // Same reason as an enum member: the default is written to an env file,
+      // and JSON can spell a lone surrogate that UTF-8 cannot carry.
+      if (!isWellFormedString(parsed.default)) {
+        throw new Error(
+          `${label}: "default" contains an unpaired surrogate, which cannot be written to a UTF-8 env file`,
+        );
+      }
       try {
         coerce(parsed.default, parsed);
       } catch (error) {
@@ -360,7 +377,9 @@ export function exampleFromSchema(schema: EnvSchema): string {
 }
 
 function commentLine(value: string): string {
-  const single = value.replace(/[\r\n]+/g, " ").trim();
+  // A lone surrogate is written as U+FFFD: replace it first so the generated
+  // text matches the file on disk and --check does not stay stale forever.
+  const single = toWellFormedString(value).replace(/[\r\n]+/g, " ").trim();
   return single ? `# ${single}` : "#";
 }
 
@@ -680,7 +699,7 @@ function fitLength(value: string, field: FieldSchema): string {
 }
 
 function sanitizeComment(value: string): string {
-  return value.replaceAll("*/", "*∕").replace(/[\r\n]+/g, " ");
+  return toWellFormedString(value).replaceAll("*/", "*∕").replace(/[\r\n]+/g, " ");
 }
 
 function tsType(field: FieldSchema): string {

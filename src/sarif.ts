@@ -1,3 +1,4 @@
+import { toWellFormedString } from "./parse.js";
 import type { Leak } from "./scan.js";
 
 /**
@@ -74,11 +75,7 @@ function encodeSegment(segment: string): string {
   } catch {
     // A lone surrogate (possible in a hand-built API string, not in a real
     // file name) cannot be percent-encoded; encode it as U+FFFD instead.
-    const wellFormed = segment.replace(
-      /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,
-      "\uFFFD",
-    );
-    return encodeURIComponent(wellFormed);
+    return encodeURIComponent(toWellFormedString(segment));
   }
 }
 
