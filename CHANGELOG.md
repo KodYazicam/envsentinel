@@ -5,6 +5,24 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.10] - 2026-12-21
+
+One fix to the composite action: `history-depth` is only passed to `scan`
+when `history` is enabled, and an ignored value is a warning annotation
+instead of a failing step. No new commands or flags.
+
+Related: [#288](https://github.com/KodYazicam/envsentinel/pull/288).
+
+### Fixed
+
+- The action's scan step added `--depth` whenever `history-depth` was set,
+  even with `history: false` (the default), and the CLI rejects `--depth`
+  without `--history`, so the step failed. The flag is only added with
+  `--history` now, and an ignored `history-depth` emits a `::warning::`
+  annotation instead of being dropped silently.
+  ([#288](https://github.com/KodYazicam/envsentinel/pull/288), closes
+  [#287](https://github.com/KodYazicam/envsentinel/issues/287))
+
 ## [1.18.9] - 2026-12-21
 
 One fix to `doctor`: a tracked env file that was deleted from the working tree
