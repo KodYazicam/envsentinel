@@ -88,6 +88,18 @@ describe.skipIf(!gitAvailable)("scan --since", () => {
     expect(JSON.parse(result.out.join("\n")).filesScanned).toBe(0);
   });
 
+  it("applies the built-in skip list", () => {
+    const dir = gitRepo();
+    mkdirSync(join(dir, "dist"), { recursive: true });
+    writeFileSync(join(dir, "dist", "bundle.env"), "TOKEN=clean\n");
+    commit(dir, "init");
+    writeFileSync(join(dir, "dist", "bundle.env"), `TOKEN=${FAKE_OPENAI_KEY}\n`);
+
+    const result = capture(() => run(["scan", "--since", "HEAD", "--json"], dir));
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.out.join("\n")).filesScanned).toBe(0);
+  });
+
   it("skips deleted files", () => {
     const dir = gitRepo();
     writeFileSync(join(dir, "gone.env"), `TOKEN=${FAKE_OPENAI_KEY}\n`);
@@ -123,6 +135,49 @@ describe.skipIf(!gitAvailable)("scan --since", () => {
     const result = capture(() => run(["scan", "--since", "HEAD", "--json"], join(dir, "apps", "api")));
     expect(result.code).toBe(1);
     expect(JSON.parse(result.out.join("\n")).leaks[0].file).toBe("leak.env");
+  });
+
+  it("scans a working-tree typechange from a symlink to a regular file", () => {
+    const dir = gitRepo();
+    writeFileSync(join(dir, "clean.env"), "TOKEN=clean\n");
+    symlinkSync("clean.env", join(dir, "leak.env"));
+    commit(dir, "init");
+    rmSync(join(dir, "leak.env"));
+    writeFileSync(join(dir, "leak.env"), `TOKEN=${FAKE_OPENAI_KEY}\n`);
+
+    const result = capture(() => run(["scan", "--since", "HEAD", "--json"], dir));
+    expect(result.code).toBe(1);
+    expect(
+      JSON.parse(result.out.join("\n")).leaks.map((leak: { file: string }) => leak.file),
+    ).toEqual(["leak.env"]);
+  });
+
+  it("applies .envsentinelignore and --exclude from a symlinked cwd", () => {
+    const parent = mkdtempSync(join(tmpdir(), "envsentinel-since-link-"));
+    const repo = join(parent, "repo");
+    mkdirSync(join(repo, "fixtures"), { recursive: true });
+    execFileSync("git", ["init", "-q", repo]);
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: repo });
+    execFileSync("git", ["config", "user.name", "Test User"], { cwd: repo });
+    execFileSync("git", ["config", "commit.gpgsign", "false"], { cwd: repo });
+    writeFileSync(join(repo, "fixtures", "leak.env"), "TOKEN=clean\n");
+    commit(repo, "init");
+    writeFileSync(join(repo, "fixtures", "leak.env"), `TOKEN=${FAKE_OPENAI_KEY}\n`);
+    writeFileSync(join(repo, ".envsentinelignore"), "fixtures\n");
+    // Git reports canonical paths; a scan started from the link spelling has to
+    // compare them with the exclude / ignore paths resolved from that spelling.
+    const link = join(parent, "link");
+    symlinkSync(repo, link, "dir");
+
+    const ignored = capture(() => run(["scan", "--since", "HEAD", "--json"], link));
+    expect(ignored.code).toBe(0);
+    expect(JSON.parse(ignored.out.join("\n")).leaks).toEqual([]);
+
+    const excluded = capture(() =>
+      run(["scan", "--since", "HEAD", "--json", "--exclude", "fixtures"], link),
+    );
+    expect(excluded.code).toBe(0);
+    expect(JSON.parse(excluded.out.join("\n")).leaks).toEqual([]);
   });
 
   it("honours --exclude", () => {
