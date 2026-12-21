@@ -1,4 +1,4 @@
-import { characterLength } from "./parse.js";
+import { characterLength, isWellFormedString } from "./parse.js";
 
 /**
  * A tiny, bounded regex sampler.
@@ -415,26 +415,6 @@ function addUnique(target: string[], value: string, options: GenerateOptions): v
 }
 
 /**
- * Whether the string has no unpaired surrogate, i.e. it survives a UTF-8
- * round-trip unchanged. A sample that does not would be written as U+FFFD and
- * could never match its own pattern again, so it is not a usable sample even
- * when the real RegExp (which works on code units) accepts it.
- */
-function isWellFormed(value: string): boolean {
-  for (let i = 0; i < value.length; i += 1) {
-    const code = value.charCodeAt(i);
-    if (code >= 0xd800 && code <= 0xdbff) {
-      const next = value.charCodeAt(i + 1);
-      if (!(next >= 0xdc00 && next <= 0xdfff)) return false;
-      i += 1;
-    } else if (code >= 0xdc00 && code <= 0xdfff) {
-      return false;
-    }
-  }
-  return true;
-}
-
-/**
  * A generated sample shorter than the caller's minimum, plus padded variants.
  * The generator only produces strings that match the whole parsed structure,
  * but the real pattern is often unanchored: `^https?://` accepts any longer
@@ -644,7 +624,7 @@ export function patternSamples(pattern: string, options: PatternSampleOptions = 
       for (const candidate of paddedSamples(value, minLength)) {
         const length = characterLength(candidate);
         if (length < minLength || length > cap) continue;
-        if (!isWellFormed(candidate) || !regex.test(candidate) || seen.has(candidate)) continue;
+        if (!isWellFormedString(candidate) || !regex.test(candidate) || seen.has(candidate)) continue;
         seen.add(candidate);
         samples.push(candidate);
         if (samples.length >= limit) break;

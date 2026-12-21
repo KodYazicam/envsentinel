@@ -258,6 +258,37 @@ export function characterLength(value: string): number {
   return length;
 }
 
+/**
+ * Whether every surrogate in `value` is paired. A lone one cannot be encoded
+ * as UTF-8: writing it produces U+FFFD, so generated content carrying one
+ * would not match the schema (or its own --check output) after a round trip.
+ */
+export function isWellFormedString(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = value.charCodeAt(i + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return false;
+      i += 1;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Replace every unpaired surrogate with U+FFFD, the character a UTF-8 write
+ * produces. Used for text that is only a comment, where the value has to match
+ * the file rather than be rejected.
+ */
+export function toWellFormedString(value: string): string {
+  return value.replace(
+    /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,
+    "\uFFFD",
+  );
+}
+
 export function stringifyEnv(map: EnvMap): string {
   return Object.entries(map)
     .map(([k, v]) => {
