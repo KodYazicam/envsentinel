@@ -220,14 +220,18 @@ function sameFile(a: string, b: string): boolean {
  * canonicalised instead.
  */
 function realTarget(path: string, depth = 0): string {
-  if (depth > 32) return path;
+  // A chain this long is not followed to the end. The caller fails closed:
+  // writing through links it could not resolve could clobber any file.
+  if (depth > 32) throw new Error("symlink chain too long");
+  let link: string | undefined;
   try {
-    if (lstatSync(path).isSymbolicLink()) {
-      return realTarget(resolve(dirname(path), readlinkSync(path)), depth + 1);
-    }
+    if (lstatSync(path).isSymbolicLink()) link = readlinkSync(path);
   } catch {
     // Missing or unreadable: resolve the part of the path that exists.
   }
+  // Recursing outside the try: a "chain too long" error from deeper in the
+  // chain must reach the caller, not be swallowed as "unreadable".
+  if (link !== undefined) return realTarget(resolve(dirname(path), link), depth + 1);
   const missing: string[] = [];
   let current = path;
   for (;;) {
@@ -266,9 +270,17 @@ function isEnvOutput(path: string): boolean {
  * with another name that no path resolution can see, or a directory, which
  * cannot be written at all.
  */
-function outputConflict(cwd: string, out: string): "env" | "hardlink" | "directory" | undefined {
+function outputConflict(cwd: string, out: string): "env" | "hardlink" | "directory" | "symlink" | undefined {
   const path = resolve(cwd, out);
-  if (isEnvOutput(path) || isEnvOutput(realTarget(path))) return "env";
+  let target: string;
+  try {
+    target = realTarget(path);
+  } catch {
+    // The chain could not be followed to the end: refuse, since the write
+    // would land on a file this check never saw.
+    return "symlink";
+  }
+  if (isEnvOutput(path) || isEnvOutput(target)) return "env";
   try {
     const stat = statSync(path);
     // A directory always has at least two links (`.` and `..`), so the
@@ -328,6 +340,11 @@ function emitGenerated(
   }
   if (conflict === "directory") {
     throw new Error(`refusing to overwrite ${out}: it is a directory (choose another output path)`);
+  }
+  if (conflict === "symlink") {
+    throw new Error(
+      `refusing to overwrite ${out}: its symlink chain is too long to resolve (choose another output path)`,
+    );
   }
   writeOutput(cwd, out, content);
   console.log(`wrote ${out}`);
@@ -991,6 +1008,11 @@ export function run(argv: string[], cwd = process.cwd()): number {
             `refusing to overwrite ${writeBaselineName}: it is a directory (choose another --write-baseline path)`,
           );
         }
+        if (conflict === "symlink") {
+          throw new Error(
+            `refusing to overwrite ${writeBaselineName}: its symlink chain is too long to resolve (choose another --write-baseline path)`,
+          );
+        }
       }
       let baseline: Baseline | undefined;
       if (baselineName !== undefined) {
@@ -1261,6 +1283,12 @@ export function run(argv: string[], cwd = process.cwd()): number {
       }
       if (outConflict === "directory") {
         console.error(`refusing to overwrite ${out}: it is a directory (choose another -o path)`);
+        return 1;
+      }
+      if (outConflict === "symlink") {
+        console.error(
+          `refusing to overwrite ${out}: its symlink chain is too long to resolve (choose another -o path)`,
+        );
         return 1;
       }
       const source = readTextFile(envPath, envName);

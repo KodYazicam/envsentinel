@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { isScannableFile } from "./scan.js";
+import { isScannableFile, shouldSkipScanPath } from "./scan.js";
 
 /**
  * Read files from the git index instead of the working tree, for
@@ -22,6 +22,15 @@ const MAX_GIT_OUTPUT = 64 * 1024 * 1024;
 /** A single staged blob larger than this is skipped, as in --history. */
 const MAX_STAGED_BLOB = 5 * 1024 * 1024;
 
+/**
+ * Whether a path reported by git (relative to the repository root) is one the
+ * scanner would read from the caller's cwd: a scannable name, and no directory
+ * below the cwd that the built-in skip list prunes.
+ */
+function scannableFrom(from: string, root: string, path: string): boolean {
+  return isScannableFile(basename(path)) && !shouldSkipScanPath(relative(from, join(root, path)));
+}
+
 function git(root: string, args: string[], input?: string): string {
   const base = { encoding: "utf8" as const, maxBuffer: MAX_GIT_OUTPUT };
   return input === undefined
@@ -40,18 +49,23 @@ function hasGit(): boolean {
 }
 
 /**
- * Working-tree files that differ from `ref` (`ACMR`: added, copied, modified,
- * renamed - deleted paths have nothing left to scan), for `scan --since`.
- * Committed, staged, and unstaged changes are all included; untracked files
- * are not, exactly like `git diff`. Throws a readable error when git is
- * missing, the directory is not a repository, or the ref is unknown.
+ * Working-tree files that differ from `ref` (`ACMRT`: added, copied,
+ * modified, renamed, typechanged - deleted paths have nothing left to scan),
+ * for `scan --since`. Committed, staged, and unstaged changes are all
+ * included; untracked files are not, exactly like `git diff`. Throws a
+ * readable error when git is missing, the directory is not a repository, or
+ * the ref is unknown.
  */
 export function changedScanFiles(cwd: string, ref: string): string[] {
   const base = resolve(cwd);
   if (!hasGit()) throw new Error("git is required for --since");
   let root: string;
+  let prefix: string;
   try {
     root = git(base, ["rev-parse", "--show-toplevel"]).trim();
+    // The cwd inside the repository ("", or "sub/dir/"): reporting stays
+    // relative to it even when git canonicalises a symlinked root.
+    prefix = git(base, ["rev-parse", "--show-prefix"]).trim();
   } catch {
     throw new Error(`not a git repository: ${base}`);
   }
@@ -63,16 +77,24 @@ export function changedScanFiles(cwd: string, ref: string): string[] {
   } catch {
     throw new Error(`unknown git ref: ${ref}`);
   }
-  return git(root, ["diff", "--name-only", "--diff-filter=ACMR", "-z", ref])
+  const from = join(root, prefix);
+  // A typechange (T) is kept too: a symlink replaced by a regular file adds
+  // content, and the staged/index blob is what the filter would otherwise drop.
+  return git(root, ["diff", "--name-only", "--diff-filter=ACMRT", "-z", ref])
     .split("\0")
     .filter(Boolean)
-    .map((path) => join(root, path));
+    .filter((path) => scannableFrom(from, root, path))
+    // Stay in the caller's spelling: a symlinked cwd would otherwise report
+    // git's canonical paths, and --exclude / .envsentinelignore (resolved from
+    // the cwd) would no longer match.
+    .map((path) => join(base, relative(from, join(root, path))));
 }
 
 /**
- * Every file staged for the next commit (`ACMR`: added, copied, modified,
- * renamed - deleted paths have nothing left to scan), with its index content.
- * Throws a readable error when git is missing or the directory is not a repo.
+ * Every file staged for the next commit (`ACMRT`: added, copied, modified,
+ * renamed, typechanged - deleted paths have nothing left to scan), with its
+ * index content. Throws a readable error when git is missing or the directory
+ * is not a repo.
  */
 export function stagedScanFiles(cwd: string): StagedFile[] {
   const base = resolve(cwd);
@@ -88,7 +110,7 @@ export function stagedScanFiles(cwd: string): StagedFile[] {
     throw new Error(`not a git repository: ${base}`);
   }
   const from = join(root, prefix);
-  const paths = git(root, ["diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"])
+  const paths = git(root, ["diff", "--cached", "--name-only", "--diff-filter=ACMRT", "-z"])
     .split("\0")
     .filter(Boolean);
   // Resolve the staged content through the index entry's blob id instead of
@@ -108,7 +130,7 @@ export function stagedScanFiles(cwd: string): StagedFile[] {
   // blob too large to hold a credential is skipped like --history does.
   const scannable = paths.filter((path) => {
     const hash = blobs.get(path);
-    return hash !== undefined && isScannableFile(basename(path));
+    return hash !== undefined && scannableFrom(from, root, path);
   });
   const sizes = new Map<string, number>();
   if (scannable.length > 0) {
@@ -274,7 +296,7 @@ export function historyScanFiles(
     ]);
     for (const { path, sha } of parseRawDiff(raw)) {
       const abs = join(base, relative(from, join(root, path)));
-      if (!isScannableFile(basename(abs)) || (include && !include(abs))) continue;
+      if (!scannableFrom(from, root, path) || (include && !include(abs))) continue;
       const id = `${abs}\0${sha}`;
       if (seen.has(id)) continue;
       seen.add(id);

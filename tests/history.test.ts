@@ -52,6 +52,16 @@ function write(dir: string, name: string, content: string): void {
 }
 
 describe.skipIf(!gitAvailable)("scan --history", () => {
+  it("applies the built-in skip list", () => {
+    const dir = gitRepo();
+    write(dir, "node_modules/dep/leak.env", `TOKEN=${FAKE_OPENAI_KEY}\n`);
+    commit(dir, "leak in node_modules");
+
+    const result = capture(() => run(["scan", "--history", "--json"], dir));
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.out.join("\n")).leaks).toEqual([]);
+  });
+
   it("finds a secret that was committed and then deleted", () => {
     const dir = gitRepo();
     write(dir, "leak.env", `TOKEN=${FAKE_OPENAI_KEY}\n`);

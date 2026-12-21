@@ -601,6 +601,26 @@ describe("cli command surface", () => {
     expect(existsSync(join(dir, ".env"))).toBe(false);
   });
 
+  it("refuses an output symlink chain too long to resolve", () => {
+    const dir = project({ fields: { A: { type: "string", default: "1" } } });
+    const keep = "important\n";
+    writeFileSync(join(dir, "important.txt"), keep);
+    // Longer than the resolver's cap: the chain cannot be followed to the end,
+    // so the write has to be refused instead of landing on the target unseen.
+    let previous = "important.txt";
+    for (let hop = 1; hop <= 34; hop += 1) {
+      symlinkSync(previous, join(dir, `hop${hop}`));
+      previous = `hop${hop}`;
+    }
+
+    const result = capture(() => run(["example", "-o", "hop34"], dir));
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain(
+      "refusing to overwrite hop34: its symlink chain is too long",
+    );
+    expect(readFileSync(join(dir, "important.txt"), "utf8")).toBe(keep);
+  });
+
   it("refuses to write through a hardlink", () => {
     const dir = project({ fields: { A: { type: "string", default: "1" } } });
     const env = "SECRET=keep-me\n";

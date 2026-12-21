@@ -575,6 +575,19 @@ export function shouldSkipDir(name: string): boolean {
   return SKIP_DIRS.has(name);
 }
 
+/**
+ * Whether a path relative to the scan root lies under a directory the built-in
+ * skip list excludes. The tree walker prunes these while walking; paths that
+ * come from git (`--staged`, `--since`, `--history`) have to be filtered
+ * explicitly, or a secret in `node_modules`/`dist`/... is reported there but
+ * not by `scan .`. The last segment is the file name, left to isScannableFile.
+ */
+export function shouldSkipScanPath(path: string): boolean {
+  const parts = path.replaceAll("\\", "/").split("/");
+  parts.pop();
+  return parts.some((part) => shouldSkipDir(part));
+}
+
 export interface ScanOptions {
   /** Also flag high-entropy values assigned to credential-looking keys, and passwords embedded in URLs. */
   entropy?: boolean;

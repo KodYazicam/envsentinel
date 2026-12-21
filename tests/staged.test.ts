@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -44,6 +44,35 @@ function stage(dir: string, ...paths: string[]): void {
 }
 
 describe.skipIf(!gitAvailable)("scan --staged", () => {
+  it("applies the built-in skip list", () => {
+    const dir = gitRepo();
+    mkdirSync(join(dir, "node_modules", "dep"), { recursive: true });
+    writeFileSync(join(dir, "node_modules", "dep", "leak.env"), `TOKEN=${FAKE_OPENAI_KEY}\n`);
+    writeFileSync(join(dir, "app.env"), "PORT=1\n");
+    execFileSync("git", ["add", "-f", "--", "."], { cwd: dir });
+
+    const result = capture(() => run(["scan", "--staged", "--json"], dir));
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.out.join("\n")).filesScanned).toBe(1);
+  });
+
+  it("scans a staged typechange from a symlink to a regular file", () => {
+    const dir = gitRepo();
+    writeFileSync(join(dir, "clean.env"), "TOKEN=clean\n");
+    symlinkSync("clean.env", join(dir, "leak.env"));
+    execFileSync("git", ["add", "-A"], { cwd: dir });
+    execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: dir });
+    rmSync(join(dir, "leak.env"));
+    writeFileSync(join(dir, "leak.env"), `TOKEN=${FAKE_OPENAI_KEY}\n`);
+    stage(dir, "leak.env");
+
+    const result = capture(() => run(["scan", "--staged", "--json"], dir));
+    expect(result.code).toBe(1);
+    expect(
+      JSON.parse(result.out.join("\n")).leaks.map((leak: { file: string }) => leak.file),
+    ).toEqual(["leak.env"]);
+  });
+
   it("scans the index, not the working tree", () => {
     const dir = gitRepo();
     writeFileSync(join(dir, "leak.env"), `TOKEN=${FAKE_OPENAI_KEY}\n`);
