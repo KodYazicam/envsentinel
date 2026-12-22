@@ -181,7 +181,7 @@ The MCP command is optional: normal CLI and library use does not load the SDK. T
 | `enum` | must be in `values` | first value |
 | `json` | `JSON.parse` | `{}` |
 
-`javascript:` and `file:` URLs are **rejected**. Empty values fall back to `default` when one is declared (`PORT=` with `"default": "3000"` is valid).
+`javascript:` and `file:` URLs are **rejected**. Empty values fall back to `default` when one is declared (`PORT=` with `"default": "3000"` is valid). A `url` value must also be exactly what the URL parser reads: leading/trailing whitespace and embedded tabs or newlines are rejected instead of being silently stripped, and a `number` value follows JavaScript `Number()`, so hex, binary and octal literals (`0x10`, `0b101`, `0o17`) are accepted as well - `init` only infers plain decimals as numbers.
 
 Field flags:
 
@@ -233,7 +233,7 @@ A standard [JSON Schema](https://json-schema.org) (Draft 2020-12) is accepted an
 | `writeOnly: true` or `x-envsentinel.secret: true` | `secret` |
 | `$ref: "#/$defs/..."` (local pointer) | resolved before conversion; sibling keywords merge over the target |
 
-`type` arrays are accepted when at most one non-`null` type remains (`["string", "null"]`). Boolean property schemas are accepted too: `true` becomes an optional string field, while `false` (a property that can never have a value) is rejected. Local `$ref` pointers (`#/$defs/...`, `#/definitions/...`, including chained refs and escaped tokens) are resolved against the same document, with sibling keywords merged over the target; external references and cycles are clear errors. Structural keywords that would change which fields exist (`allOf`, `anyOf`, `oneOf`, `not`, `if`/`then`/`else`, `patternProperties`, ...) are rejected with a clear error. Other assertions (`exclusiveMinimum`, `multipleOf`, `minItems`, ...) are not enforced by envsentinel; use envsentinel's own schema language (which supports `pattern`, `min`/`max`, `integer`, and `minLength`/`maxLength`) if you need that validation.
+`type` arrays are accepted when at most one non-`null` type remains (`["string", "null"]`). Boolean property schemas are accepted too: `true` becomes an optional string field, while `false` (a property that can never have a value) is rejected. Local `$ref` pointers (`#/$defs/...`, `#/definitions/...`, including chained refs and escaped tokens) are resolved against the same document, with sibling keywords merged over the target; external references and cycles are clear errors. Structural keywords that would change which fields exist (`allOf`, `anyOf`, `oneOf`, `not`, `if`/`then`/`else`, `patternProperties`, ...) are rejected with a clear error. Other assertions (`exclusiveMinimum`, `multipleOf`, `minItems`, ...) are not enforced by envsentinel; use envsentinel's own schema language (which supports `pattern`, `min`/`max`, `integer`, and `minLength`/`maxLength`) if you need that validation. `enum`/`const` takes precedence over a declared `type` or `format`: members are kept whatever the declared type says (an env value is always a string), `format` does not narrow them (it is an annotation in JSON Schema), and `pattern`, the length bounds and the numeric bounds still apply to each member by its own JSON type.
 
 ## CLI
 
