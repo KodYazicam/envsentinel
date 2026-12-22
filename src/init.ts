@@ -65,16 +65,18 @@ const URL_CREDENTIAL = /[a-z][a-z0-9+.-]*:\/\/[^\s/@]*@/i;
  * Global, so every pair in the prose is checked, not only the first one: the
  * value is not consumed (only a lookahead requires it), so `# notes: see
  * token: hunter2` yields both `notes` and `token` instead of hiding the second
- * pair inside the first match.
+ * pair inside the first match. A punctuation boundary (`{password: ...}`,
+ * `"token": ...`) is an assignment too.
  */
-const COLON_ASSIGNMENT = /(?<=^|\s)([A-Za-z_][A-Za-z0-9_.-]*)\s*:\s*(?=\S)/g;
+const COLON_ASSIGNMENT = /(?<![A-Za-z0-9_.-])(["']?)([A-Za-z_][A-Za-z0-9_.-]*)\1\s*:\s*(?=\S)/g;
 
 /**
- * An assignment in prose, the shape of `# OLD_TOKEN=...`. The key may use the
- * same separators as a real variable name (`db.password`, `db-password`), and
- * any assignment drops the block: the value can be anything.
+ * An assignment in prose, the shape of `# OLD_TOKEN=...` or a URL query
+ * `?api_key=...`. The key may use the same separators as a real variable name
+ * (`db.password`, `db-password`), and any assignment drops the block: the
+ * value can be anything.
  */
-const EQUALS_ASSIGNMENT = /(?:^|\s)[A-Za-z_][A-Za-z0-9_.-]*\s*=/;
+const EQUALS_ASSIGNMENT = /(?<![A-Za-z0-9_.-])(["']?)[A-Za-z_][A-Za-z0-9_.-]*\1\s*=/;
 
 /**
  * A scan-suppression marker has no meaning in a schema description, but the
@@ -100,7 +102,7 @@ function safeDescription(description: string | undefined): string | undefined {
   // hide a credential one later. matchAll iterates a copy, so the shared `g`
   // regex keeps no state between calls.
   for (const colon of description.matchAll(COLON_ASSIGNMENT)) {
-    if (looksLikeSecretKey(colon[1]) || /^key$/i.test(colon[1])) return undefined;
+    if (looksLikeSecretKey(colon[2]) || /^key$/i.test(colon[2])) return undefined;
   }
   return description;
 }
