@@ -108,10 +108,13 @@ HEX=0x10
         "# token: xyz\nC=1\n" +
         "# Authorization: Bearer abc123def456\nF=1\n" +
         "# Proxy-Authorization: Basic dXNlcjpwYXNz\nG=1\n" +
+        "# {password: hunter2}\nH=1\n" +
+        "# (token: hunter2)\nI=1\n" +
+        '# {"api_key": "hunter2"}\nJ=1\n' +
         "# HTTP port: 3000\nD=1\n" +
         "# just prose\nE=1\n",
     );
-    for (const key of ["A", "B", "C", "F", "G"] as const) {
+    for (const key of ["A", "B", "C", "F", "G", "H", "I", "J"] as const) {
       expect(schema.fields[key].description).toBeUndefined();
     }
     expect(schema.fields.D.description).toBe("HTTP port: 3000");
@@ -142,12 +145,19 @@ HEX=0x10
     const schema = schemaFromEnv(
       "# db-password=hunter2\nA=1\n" +
         "# db.password=hunter2\nB=1\n" +
-        "# HTTP port: 3000\nC=1\n",
+        "# see https://example.com/?api_key=hunter2\nC=1\n" +
+        "# &token=hunter2&next=1\nD=1\n" +
+        "# (secret=abc123)\nE=1\n" +
+        "# HTTP port: 3000\nF=1\n" +
+        "# Docs: https://example.com/guide\nG=1\n",
     );
-    expect(schema.fields.A.description).toBeUndefined();
-    expect(schema.fields.B.description).toBeUndefined();
-    expect(schema.fields.C.description).toBe("HTTP port: 3000");
+    for (const key of ["A", "B", "C", "D", "E"] as const) {
+      expect(schema.fields[key].description).toBeUndefined();
+    }
+    expect(schema.fields.F.description).toBe("HTTP port: 3000");
+    expect(schema.fields.G.description).toBe("Docs: https://example.com/guide");
     expect(JSON.stringify(schema)).not.toContain("hunter2");
+    expect(JSON.stringify(schema)).not.toContain("abc123");
   });
 
   it("does not let a scan marker hide a secret from the schema check", () => {
