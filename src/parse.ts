@@ -32,24 +32,30 @@ function unquote(value: string): string | undefined {
     const end = value.indexOf("'", 1);
     return end < 0 ? undefined : value.slice(1, end);
   }
-  let out = "";
+  // Runs are collected as slices instead of appending one character at a
+  // time: V8 keeps a per-character `out += char` as a deep cons tree and
+  // flattens it over and over, which turns a multi-megabyte value into
+  // quadratic work even though the scan itself is linear.
+  const parts: string[] = [];
+  let start = 1;
   for (let i = 1; i < value.length; i += 1) {
     const char = value[i];
-    if (char === '"') return out;
+    if (char === '"') {
+      parts.push(value.slice(start, i));
+      return parts.join("");
+    }
     if (char === "\\") {
       const next = value[i + 1];
-      if (next === undefined) {
-        out += "\\";
-        break;
-      }
+      // A trailing backslash escapes nothing and the quote never closes:
+      // the caller keeps the raw value.
+      if (next === undefined) return undefined;
       // Only the escapes the parser knows are decoded. Anything else keeps
       // its backslash, so `"C:\Users\me"` stays a Windows path instead of
       // turning into `C:Usersme`.
-      out += UNESCAPE[next] ?? `\\${next}`;
+      parts.push(value.slice(start, i), UNESCAPE[next] ?? `\\${next}`);
       i += 1;
-      continue;
+      start = i + 1;
     }
-    out += char;
   }
   // Unterminated quote: keep the raw value, as before.
   return undefined;
