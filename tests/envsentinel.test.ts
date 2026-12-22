@@ -219,6 +219,24 @@ describe("validateEnv", () => {
     expect(validateEnv({ DB: "https:" }, urlSchema).ok).toBe(false);
   });
 
+  it("rejects url values that only parse after stripping whitespace or newlines", () => {
+    const urlSchema: EnvSchema = { fields: { DB: { type: "url" } } };
+    // new URL() silently cleans these up; the raw value is what gets stored.
+    for (const bad of [
+      " https://example.com ",
+      "\thttps://example.com",
+      "https://example.com\n",
+      "https://exa\nmple.com",
+    ]) {
+      const result = validateEnv({ DB: bad }, urlSchema);
+      expect(result.ok, JSON.stringify(bad)).toBe(false);
+      expect(result.issues[0]?.message).toMatch(/control characters or surrounding whitespace/);
+    }
+    // An interior space is percent-encoded by the parser, not stripped: the raw
+    // value stays parseable, so it is still accepted.
+    expect(validateEnv({ DB: "https://example.com/a b" }, urlSchema).ok).toBe(true);
+  });
+
   it("reports boolean and hostless-url failures with their reason", () => {
     const typed: EnvSchema = { fields: { FLAG: { type: "boolean" }, DB: { type: "url" } } };
     const result = validateEnv({ FLAG: "maybe", DB: "postgres:///db" }, typed);

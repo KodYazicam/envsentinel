@@ -272,6 +272,13 @@ export function coerce(value: string, field: FieldSchema): unknown {
       throw new Error("not a boolean (use true/false, 1/0, yes/no)");
     }
     case "url": {
+      // new URL() strips leading/trailing C0 controls and spaces, and tabs and
+      // newlines anywhere. Validating the cleaned-up URL while keeping the raw
+      // string would hand downstream consumers a value that no longer parses
+      // the same way, so require the value to be exactly what was parsed.
+      if (/^[\u0000-\u0020]|[\u0000-\u0020]$|[\t\n\r]/.test(value)) {
+        throw new Error("url contains control characters or surrounding whitespace");
+      }
       let url: URL;
       try {
         url = new URL(value);
