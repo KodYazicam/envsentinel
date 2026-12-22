@@ -192,7 +192,10 @@ function interpolate(state: State, text: string, current: string, depth: number)
     cutAt(state, current);
     return "";
   }
-  let out = "";
+  // Output runs are collected in an array and joined once: a per-character
+  // `out += char` on a multi-megabyte value is quadratic in V8 (repeated
+  // cons-string flattening), while the scan itself is linear.
+  const out: string[] = [];
   for (let i = 0; i < text.length; ) {
     const char = text[i];
     // A backslash escapes the next backslash or dollar sign, like in a shell
@@ -201,13 +204,22 @@ function interpolate(state: State, text: string, current: string, depth: number)
     // pair, so `${M:-\\${B}}` expands B instead of reading the second `\` as an
     // escape for `$`.
     if (char === "\\" && (text[i + 1] === "\\" || text[i + 1] === "$")) {
-      out += text[i + 1];
+      out.push(text[i + 1]);
       i += 2;
       continue;
     }
     if (char !== "$") {
-      out += char;
-      i += 1;
+      // Copy the whole plain run at once instead of one character at a time.
+      let end = i + 1;
+      while (
+        end < text.length &&
+        text[end] !== "$" &&
+        !(text[end] === "\\" && (text[end + 1] === "\\" || text[end + 1] === "$"))
+      ) {
+        end += 1;
+      }
+      out.push(text.slice(i, end));
+      i = end;
       continue;
     }
     const next = text[i + 1];
@@ -215,12 +227,12 @@ function interpolate(state: State, text: string, current: string, depth: number)
       const close = closingBrace(text, i + 1);
       if (close < 0) {
         // Unterminated: the rest cannot be a reference, keep it literal.
-        out += text.slice(i);
+        out.push(text.slice(i));
         break;
       }
       const reference = parseReference(text.slice(i + 2, close));
       if (!reference) {
-        out += text.slice(i, close + 1);
+        out.push(text.slice(i, close + 1));
         i = close + 1;
         continue;
       }
@@ -235,7 +247,7 @@ function interpolate(state: State, text: string, current: string, depth: number)
         warn(state, current, `undefined variable (${reference.name})`);
         value = "";
       }
-      out += value;
+      out.push(value);
       i = close + 1;
       continue;
     }
@@ -249,14 +261,14 @@ function interpolate(state: State, text: string, current: string, depth: number)
         warn(state, current, `undefined variable (${name})`);
         value = "";
       }
-      out += value;
+      out.push(value);
       i = end;
       continue;
     }
-    out += "$";
+    out.push("$");
     i += 1;
   }
-  return out;
+  return out.join("");
 }
 
 /**

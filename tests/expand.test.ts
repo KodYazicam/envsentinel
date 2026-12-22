@@ -189,6 +189,18 @@ describe("expandEnv", () => {
     expect(reads).toBeLessThan(n * 200);
   });
 
+  it("stays linear for a large multi-line value", () => {
+    // A multi-line value reaches expand as a cons string joined from a first
+    // fragment plus split lines (the shape parseEnv produces). Appending the
+    // output one character at a time used to flatten it over and over: 30k
+    // lines took tens of seconds, the 5s test timeout is the bound, like the
+    // parser's unterminated-quote test.
+    const lines = Array.from({ length: 30_000 }, (_, i) => `line ${i} ${"x".repeat(40)}`);
+    const value = ["A", ...lines].join("\n");
+    const { env } = expandEnv({ A: value });
+    expect(env.A).toBe(value);
+  });
+
   it("resolves a chain the same way whatever the key order", () => {
     const forward: Record<string, string> = {};
     const reverse: Record<string, string> = {};
