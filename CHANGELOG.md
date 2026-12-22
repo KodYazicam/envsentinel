@@ -7,11 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.18.12] - 2026-12-22
 
-One fix to `init`: a comment assignment preceded by punctuation no longer
-copies its value into the generated schema description. No new commands or
-flags.
+Three fixes: `init` no longer copies a credential from a comment into a
+description, and parsing and expansion of very large values stay linear
+instead of turning quadratic. No new commands or flags.
 
-Related: [#292](https://github.com/KodYazicam/envsentinel/pull/292).
+Related: [#292](https://github.com/KodYazicam/envsentinel/pull/292),
+[#294](https://github.com/KodYazicam/envsentinel/pull/294),
+[#296](https://github.com/KodYazicam/envsentinel/pull/296).
 
 ### Fixed
 
@@ -22,6 +24,12 @@ Related: [#292](https://github.com/KodYazicam/envsentinel/pull/292).
   (`# HTTP port: 3000`) is still kept.
   ([#292](https://github.com/KodYazicam/envsentinel/pull/292), closes
   [#291](https://github.com/KodYazicam/envsentinel/issues/291))
+- Parsing a quoted value collects runs as slices and joins once, so a
+  multi-megabyte value is decoded in linear time instead of quadratic
+  ([#294](https://github.com/KodYazicam/envsentinel/pull/294)).
+- Expanding a value collects interpolation output as slices and joins once, so
+  a large multi-line value no longer flattens a growing cons string
+  ([#296](https://github.com/KodYazicam/envsentinel/pull/296)).
 
 ## [1.18.11] - 2026-12-21
 
