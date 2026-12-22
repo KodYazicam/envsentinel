@@ -5,6 +5,40 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.12] - 2026-12-22
+
+Four fixes: `init` no longer copies a credential from a comment into a
+description, parsing and expansion of very large values stay linear instead
+of turning quadratic, and a `url` value is no longer accepted when the URL
+parser would have to strip whitespace or control characters from it. No new
+commands or flags.
+
+Related: [#292](https://github.com/KodYazicam/envsentinel/pull/292),
+[#294](https://github.com/KodYazicam/envsentinel/pull/294),
+[#296](https://github.com/KodYazicam/envsentinel/pull/296),
+[#297](https://github.com/KodYazicam/envsentinel/pull/297).
+
+### Fixed
+
+- `init` no longer copies a credential from a comment into a field
+  `description` when the assignment follows punctuation: URL queries
+  (`# see https://example.com/?api_key=...`), braces, parentheses and quoted
+  keys are recognized like whitespace-separated ones, and ordinary prose
+  (`# HTTP port: 3000`) is still kept.
+  ([#292](https://github.com/KodYazicam/envsentinel/pull/292), closes
+  [#291](https://github.com/KodYazicam/envsentinel/issues/291))
+- Parsing a quoted value collects runs as slices and joins once, so a
+  multi-megabyte value is decoded in linear time instead of quadratic
+  ([#294](https://github.com/KodYazicam/envsentinel/pull/294)).
+- Expanding a value collects interpolation output as slices and joins once, so
+  a large multi-line value no longer flattens a growing cons string
+  ([#296](https://github.com/KodYazicam/envsentinel/pull/296)).
+- A `url` value is rejected when the URL parser would have had to clean it up:
+  leading/trailing C0 controls or spaces and embedded tabs/newlines are errors
+  instead of being silently stripped while the raw string was stored. An
+  interior space is still accepted because the parser percent-encodes it
+  ([#297](https://github.com/KodYazicam/envsentinel/pull/297)).
+
 ## [1.18.11] - 2026-12-21
 
 One fix to `scan`: a key that embeds a provider token split by separators is no
