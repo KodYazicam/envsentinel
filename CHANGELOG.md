@@ -5,6 +5,24 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.12] - 2026-12-22
+
+One fix to `init`: a comment assignment preceded by punctuation no longer
+copies its value into the generated schema description. No new commands or
+flags.
+
+Related: [#292](https://github.com/KodYazicam/envsentinel/pull/292).
+
+### Fixed
+
+- `init` no longer copies a credential from a comment into a field
+  `description` when the assignment follows punctuation: URL queries
+  (`# see https://example.com/?api_key=...`), braces, parentheses and quoted
+  keys are recognized like whitespace-separated ones, and ordinary prose
+  (`# HTTP port: 3000`) is still kept.
+  ([#292](https://github.com/KodYazicam/envsentinel/pull/292), closes
+  [#291](https://github.com/KodYazicam/envsentinel/issues/291))
+
 ## [1.18.11] - 2026-12-21
 
 One fix to `scan`: a key that embeds a provider token split by separators is no
